@@ -55,6 +55,42 @@ local function mason_names()
   return names
 end
 
+-- 이 플랫폼에서 받을 파일이 zip 계열이면 unzip 이 필요하다
+local function needs_unzip(pkg)
+  local src = pkg and pkg.spec and pkg.spec.source or {}
+  local assets = src.asset
+  if type(assets) ~= "table" then
+    return false
+  end
+  if assets.file then
+    assets = { assets }
+  end
+  local ok_pf, platform = pcall(require, "mason-core.platform")
+  local function on_this_platform(target)
+    if not ok_pf or target == nil then
+      return true
+    end
+    if type(target) == "string" then
+      target = { target }
+    end
+    for _, t in ipairs(target) do
+      if platform.is[t] then
+        return true
+      end
+    end
+    return false
+  end
+  for _, a in ipairs(assets) do
+    if type(a) == "table" and on_this_platform(a.target) then
+      local f = tostring(a.file or ""):gsub(":.*$", "")
+      if f:match("%.zip$") or f:match("%.vsix$") or f:match("%.nupkg$") then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 local function source_kind(pkg)
   local id = pkg and pkg.spec and pkg.spec.source and pkg.spec.source.id or ""
   return (id:match("^pkg:(%w+)/") or "other")
@@ -104,7 +140,7 @@ local function status()
       local kind = "other"
       local ok_pkg, pkg = pcall(registry.get_package, name)
       if ok_pkg then
-        kind = source_kind(pkg)
+        kind = source_kind(pkg) .. (needs_unzip(pkg) and " zip" or "")
       end
       local installed = registry.is_installed(name)
       out("mason", name, installed and "ok" or "missing", kind)
@@ -161,6 +197,7 @@ local function install_mason()
   end, 200)
 
   local python_ok = has_python_venv()
+  local unzip_ok = vim.fn.executable("unzip") == 1
   local pending = 0
   for _, name in ipairs(mason_names()) do
     local ok_pkg, pkg = pcall(registry.get_package, name)
@@ -171,6 +208,8 @@ local function install_mason()
       out("mason", name, "ok")
     elseif source_kind(pkg) == "pypi" and not python_ok then
       out("mason", name, "skipped", "python3-venv 없음")
+    elseif needs_unzip(pkg) and not unzip_ok then
+      out("mason", name, "skipped", "unzip 없음")
     else
       pending = pending + 1
       local function done(success, err)

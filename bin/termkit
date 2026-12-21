@@ -51,6 +51,19 @@ run() {
 
 TS="$(date +%Y%m%d-%H%M%S)"
 
+# 새로 설치할 mise 버전 (올릴 때는 여기 한 곳만 고친다)
+MISE_PINNED_VERSION="2026.12.14"
+
+# 겹치지 않는 백업 이름: <경로>.backup-<시각>, 이미 있으면 -1, -2 …
+backup_path() {
+  local b="$1.backup-$TS" n=1
+  while [ -e "$b" ] || [ -L "$b" ]; do
+    b="$1.backup-$TS-$n"
+    n=$((n + 1))
+  done
+  printf '%s\n' "$b"
+}
+
 # ---------------------------------------------------------------------------
 # 경로
 # ---------------------------------------------------------------------------
@@ -88,16 +101,14 @@ canon() {
 
 SELF_REPO="$(cd "$(dirname "$(canon "${BASH_SOURCE[0]}")")/.." && pwd)"
 
+# 저장소 위치 규칙은 install.sh 의 termkit_find_home 한곳에 있다
+# (TERMKIT_HOME > 이 스크립트가 든 checkout > ~/.config/termkit/home 기록 > ~/.local/share/termkit)
+# shellcheck source=../install.sh
+TERMKIT_SOURCE_ONLY=1 . "$SELF_REPO/install.sh"
+
 resolve_repo() {
-  local r=""
-  if [ -n "${TERMKIT_HOME:-}" ]; then
-    r="$TERMKIT_HOME"
-  elif [ -f "$TK_HOME_FILE" ]; then
-    r="$(head -1 "$TK_HOME_FILE")"
-  else
-    r="$SELF_REPO"
-  fi
-  r="${r%/}"
+  local r
+  r="$(termkit_find_home "$SELF_REPO")"
   if [ ! -f "$r/mise.toml" ] || [ ! -d "$r/nvim" ]; then
     err "termkit 저장소를 찾지 못함: $r (mise.toml, nvim/ 이 있어야 함)"
     err "TERMKIT_HOME=<저장소 경로> 로 알려 주거나 install.sh 를 다시 실행하세요."
@@ -228,8 +239,10 @@ ensure_link() {
       ;;
     missing) ;;
     *)
-      warn "백업: $dest ($state) → $dest.backup-$TS"
-      run mv "$dest" "$dest.backup-$TS" || return 1
+      local bak
+      bak="$(backup_path "$dest")"
+      warn "백업: $dest ($state) → $bak"
+      run mv "$dest" "$bak" || return 1
       ;;
   esac
   run mkdir -p "$(dirname "$dest")" || return 1
@@ -257,21 +270,17 @@ apply_claude() {
   done <<EOF
 $(claude_links)
 EOF
-  # settings.json 은 __HOME__ 을 실제 홈으로 바꿔야 해서 링크가 아니라 생성한다
-  local src="$REPO/claude/settings.json" dest="$HOME/.claude/settings.json" tmp
+  # settings.json 은 __HOME__ 을 실제 홈으로 바꿔야 해서 링크가 아니라 생성한다.
+  # Claude Code·사용자가 고쳐 쓰는 파일이므로 없을 때만 만들고, 있으면 건드리지 않는다 (다르면 doctor 가 알린다)
+  local src="$REPO/claude/settings.json" dest="$HOME/.claude/settings.json"
   if [ -f "$src" ]; then
-    tmp="$(mktemp)"
-    sed "s#__HOME__#$HOME#g" "$src" >"$tmp"
-    if [ -f "$dest" ] && [ ! -L "$dest" ] && cmp -s "$tmp" "$dest"; then
-      ok "그대로: $dest"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      ok "그대로: $dest (있으면 덮어쓰지 않음)"
+    elif [ "$DRY_RUN" -eq 1 ]; then
+      plan "sed 's#__HOME__#$HOME#g' $src > $dest"
     else
-      if [ -e "$dest" ] || [ -L "$dest" ]; then
-        warn "백업: $dest → $dest.backup-$TS"
-        run mv "$dest" "$dest.backup-$TS"
-      fi
-      run cp "$tmp" "$dest" && did "생성: $dest (__HOME__ → $HOME)"
+      sed "s#__HOME__#$HOME#g" "$src" >"$dest" && ok "생성: $dest (__HOME__ → $HOME)"
     fi
-    rm -f "$tmp"
   fi
   local ex="$REPO/claude/skills/project-launcher/projects.json.example"
   local real="$REPO/claude/skills/project-launcher/projects.json"
@@ -285,6 +294,9 @@ EOF
 # ---------------------------------------------------------------------------
 RC_BEGIN="# >>> termkit >>>"
 RC_END="# <<< termkit <<<"
+
+# 주석이 아닌 줄에 mise activate 가 있는지
+has_mise_activate() { grep -qE '^[[:space:]]*[^#[:space:]].*mise activate' "$1" 2>/dev/null; }
 
 rc_files() {
   # profile: 비대화형 로그인 셸(bash -lc, IDE 등)에서도 도구가 잡히게 shims 를 PATH 에 넣는다
@@ -303,7 +315,7 @@ ensure_shell_rc() {
       ok "그대로: $rc (termkit 블록 있음)"
       continue
     fi
-    if [ "$sh" != "profile" ] && [ -f "$rc" ] && grep -q 'mise activate' "$rc"; then
+    if [ "$sh" != "profile" ] && [ -f "$rc" ] && has_mise_activate "$rc"; then
       ok "그대로: $rc (mise activate 가 이미 있음)"
       continue
     fi
@@ -311,7 +323,7 @@ ensure_shell_rc() {
       plan "$rc 에 termkit 블록 추가 (PATH·mise)"
       continue
     fi
-    {
+    if ! {
       echo ""
       echo "$RC_BEGIN"
       echo 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
@@ -321,7 +333,10 @@ ensure_shell_rc() {
         echo "command -v mise >/dev/null 2>&1 && eval \"\$(mise activate $sh)\""
       fi
       echo "$RC_END"
-    } >>"$rc"
+    } >>"$rc" 2>/dev/null || ! grep -qF "$RC_BEGIN" "$rc"; then
+      err "$rc 에 쓰지 못함 (권한·디스크 확인). 직접 추가: eval \"\$(mise activate $sh)\""
+      continue
+    fi
     ok "추가: $rc (termkit 블록: PATH·mise)"
   done <<EOF
 $(rc_files)
@@ -360,14 +375,14 @@ ensure_mise() {
     ok "mise 있음: $m ($("$m" --version 2>/dev/null | head -1))"
     return 0
   fi
-  info "mise 설치 (공식 스크립트, $BIN_DIR/mise, sudo 없음)"
+  info "mise $MISE_PINNED_VERSION 설치 (공식 스크립트, $BIN_DIR/mise, sudo 없음)"
   if [ "$DRY_RUN" -eq 1 ]; then
-    plan "curl -fsSL https://mise.run | MISE_INSTALL_PATH=$BIN_DIR/mise sh"
+    plan "curl -fsSL https://mise.run | MISE_VERSION=v$MISE_PINNED_VERSION MISE_INSTALL_PATH=$BIN_DIR/mise sh"
     return 0
   fi
   local log
   log="$(mktemp)"
-  if ! curl -fsSL https://mise.run | MISE_INSTALL_PATH="$BIN_DIR/mise" sh >"$log" 2>&1; then
+  if ! curl -fsSL https://mise.run | MISE_VERSION="v$MISE_PINNED_VERSION" MISE_INSTALL_PATH="$BIN_DIR/mise" sh >"$log" 2>&1; then
     tail -20 "$log" | sed 's/^/    /'
     rm -f "$log"
     err "mise 설치 실패"
@@ -526,18 +541,37 @@ prereq_hints() {
 # 터미널 (앱은 설치하지 않고, 설치된 터미널의 설정만)
 # ---------------------------------------------------------------------------
 WIN_HOME_CACHE=""
+WIN_HOME_TRIED=0
+# Windows 경로(C:\...)를 WSL 경로로. automount 위치(/mnt/c 가 아닐 수도 있음)는 wslpath 가 안다
+win_to_wsl() { wslpath -u "$1" 2>/dev/null; }
+
+# Windows 사용자 폴더(%USERPROFILE%)의 WSL 경로. TERMKIT_WIN_HOME 으로 바꿀 수 있다.
+# 사용자 이름이 한글이어도 깨지지 않게 UTF-8 로 받는다 (powershell, 안 되면 chcp 65001 한 cmd)
 win_home() {
-  # Windows 사용자 폴더를 /mnt/c/... 로. TERMKIT_WIN_HOME 으로 바꿀 수 있다
   if [ -n "${TERMKIT_WIN_HOME:-}" ]; then echo "$TERMKIT_WIN_HOME"; return 0; fi
-  if [ -n "$WIN_HOME_CACHE" ]; then echo "$WIN_HOME_CACHE"; return 0; fi
-  local cmd w
-  cmd="$(command -v cmd.exe 2>/dev/null || echo /mnt/c/Windows/System32/cmd.exe)"
-  [ -x "$cmd" ] || return 1
-  w="$( (cd /mnt/c 2>/dev/null && "$cmd" /c "echo %USERPROFILE%") 2>/dev/null | tr -d '\r')"
-  case "$w" in ''|*%USERPROFILE%*) return 1 ;; esac
-  WIN_HOME_CACHE="$(wslpath -u "$w" 2>/dev/null)" || return 1
-  [ -d "$WIN_HOME_CACHE" ] || return 1
-  echo "$WIN_HOME_CACHE"
+  if [ "$WIN_HOME_TRIED" -eq 1 ]; then
+    [ -n "$WIN_HOME_CACHE" ] && echo "$WIN_HOME_CACHE"
+    [ -n "$WIN_HOME_CACHE" ]
+    return
+  fi
+  WIN_HOME_TRIED=1
+  local cdrive ps cmd w=""
+  cdrive="$(win_to_wsl 'C:\')"
+  ps="$(command -v powershell.exe 2>/dev/null || echo "${cdrive%/}/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")"
+  cmd="$(command -v cmd.exe 2>/dev/null || echo "${cdrive%/}/Windows/System32/cmd.exe")"
+  if [ -x "$ps" ]; then
+    w="$( (cd "${cdrive:-/}" 2>/dev/null && "$ps" -NoProfile -NonInteractive -Command \
+      '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Environment]::GetFolderPath("UserProfile")') 2>/dev/null | tr -d '\r' | head -1)"
+  fi
+  if [ -z "$w" ] && [ -x "$cmd" ]; then
+    w="$( (cd "${cdrive:-/}" 2>/dev/null && "$cmd" /c "chcp 65001 >nul & echo %USERPROFILE%") 2>/dev/null | tr -d '\r' | tail -1)"
+    case "$w" in *%USERPROFILE%*) w="" ;; esac
+  fi
+  [ -n "$w" ] || return 1
+  w="$(win_to_wsl "$w")" || return 1
+  [ -n "$w" ] && [ -d "$w" ] || return 1
+  WIN_HOME_CACHE="$w"
+  echo "$w"
 }
 
 # 터미널 목록: "이름|저장소 안 설정|설정 위치|방식(link/copy)" (설치된 것만)
@@ -560,11 +594,13 @@ detected_terminals() {
       ;;
     wsl)
       wh="$(win_home)" || return 0
-      if [ -e "/mnt/c/Program Files/Alacritty/alacritty.exe" ] || [ -d "$wh/scoop/apps/alacritty" ] ||
+      local pf
+      pf="$(win_to_wsl 'C:\Program Files')"
+      if [ -e "$pf/Alacritty/alacritty.exe" ] || [ -d "$wh/scoop/apps/alacritty" ] ||
         [ -e "$wh/AppData/Local/Microsoft/WinGet/Links/alacritty.exe" ] || [ -d "$wh/AppData/Roaming/alacritty" ]; then
         echo "alacritty|terminals/alacritty/windows/alacritty.toml|$wh/AppData/Roaming/alacritty/alacritty.toml|copy"
       fi
-      if [ -e "/mnt/c/Program Files/WezTerm/wezterm.exe" ] || [ -d "$wh/scoop/apps/wezterm" ] ||
+      if [ -e "$pf/WezTerm/wezterm.exe" ] || [ -d "$wh/scoop/apps/wezterm" ] ||
         [ -e "$wh/AppData/Local/Microsoft/WinGet/Links/wezterm.exe" ] || [ -e "$wh/.wezterm.lua" ]; then
         echo "wezterm|terminals/wezterm/.wezterm.lua|$wh/.wezterm.lua|copy"
       fi
@@ -618,8 +654,10 @@ terminals_push() {
         ;;
       different)
         if [ "$force" -eq 1 ]; then
-          warn "$name: 백업 $dest → $dest.backup-$TS"
-          run cp "$dest" "$dest.backup-$TS" && run cp "$REPO/$rel" "$dest" && did "$name: 덮어씀 → $dest"
+          local bak
+          bak="$(backup_path "$dest")"
+          warn "$name: 백업 $dest → $bak"
+          run cp "$dest" "$bak" && run cp "$REPO/$rel" "$dest" && did "$name: 덮어씀 → $dest"
         else
           warn "$name: 다름 ($dest). 덮어쓰지 않음"
           warn "    저장소로 가져오기: termkit terminals pull $name  /  저장소 것으로 덮어쓰기(백업): termkit terminals push --force $name"
@@ -881,7 +919,7 @@ find_nerd_font() {
   if [ "$PLATFORM" = "wsl" ]; then
     local wh
     wh="$(win_home 2>/dev/null)" || wh=""
-    for d in /mnt/c/Windows/Fonts ${wh:+"$wh/AppData/Local/Microsoft/Windows/Fonts"}; do
+    for d in "$(win_to_wsl 'C:\Windows\Fonts')" ${wh:+"$wh/AppData/Local/Microsoft/Windows/Fonts"}; do
       [ -d "$d" ] || continue
       [ -n "$(find "$d" -maxdepth 1 -iname '*nerd*' -print 2>/dev/null | head -1)" ] && { echo "$d"; return 0; }
     done
@@ -948,7 +986,7 @@ EOF
   local shell_ok=0 sh rc
   while IFS='|' read -r sh rc; do
     [ -n "$sh" ] || continue
-    if [ -f "$rc" ] && { grep -qF "$RC_BEGIN" "$rc" || grep -q 'mise activate' "$rc"; }; then shell_ok=1; fi
+    if [ -f "$rc" ] && { grep -qF "$RC_BEGIN" "$rc" || has_mise_activate "$rc"; }; then shell_ok=1; fi
   done <<EOF
 $(rc_files)
 EOF
@@ -978,6 +1016,14 @@ EOF
 $(claude_links)
 EOF
     if [ "$bad" -eq 0 ]; then d_ok "claude: ~/.claude 링크 정상"; else d_fix "termkit update --with-claude"; fi
+    local cs="$HOME/.claude/settings.json"
+    if [ ! -e "$cs" ]; then
+      d_warn "claude: $cs 없음"
+      d_fix "termkit update --with-claude"
+    elif [ -f "$REPO/claude/settings.json" ] && ! diff -q <(sed "s#__HOME__#$HOME#g" "$REPO/claude/settings.json") "$cs" >/dev/null 2>&1; then
+      d_warn "claude: $cs 가 저장소 템플릿과 다름 (덮어쓰지 않음)"
+      d_fix "비교: diff <(sed \"s#__HOME__#\$HOME#g\" $REPO/claude/settings.json) $cs"
+    fi
   fi
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
@@ -1004,7 +1050,12 @@ EOF
   done <<EOF
 $(detected_terminals)
 EOF
-  [ "$found" -eq 1 ] || d_ok "감지된 터미널 없음 (앱이 없으면 건너뜀)"
+  if [ "$PLATFORM" = "wsl" ] && [ -z "$(win_home)" ]; then
+    d_warn "Windows 사용자 폴더를 찾지 못해 Windows 쪽 터미널 설정을 점검하지 못함 (WSL interop·powershell.exe·cmd.exe 확인)"
+    d_fix "TERMKIT_WIN_HOME=\$(wslpath -u 'C:\\Users\\<이름>') termkit doctor"
+  elif [ "$found" -eq 0 ]; then
+    d_ok "감지된 터미널 없음 (앱이 없으면 건너뜀)"
+  fi
 
   step "글꼴·시스템 도구"
   local fdir
@@ -1073,7 +1124,9 @@ EOF
         mason)
           [ "$st" = "ok" ] && continue
           m_missing=$((m_missing + 1))
-          if { [ "$rest" = "pypi" ] && [ "$no_venv" -eq 1 ]; } || [ "$no_unzip" -eq 1 ]; then
+          # rest = "<종류> [zip]" (lib/nvim-sync.lua)
+          if { [ "${rest%% *}" = "pypi" ] && [ "$no_venv" -eq 1 ]; } ||
+            { case " $rest " in *" zip "*) true ;; *) false ;; esac && [ "$no_unzip" -eq 1 ]; }; then
             d_warn "Mason 패키지 없음: $name ($rest) - 위 시스템 도구가 없어서일 수 있음"
           else
             d_fail "Mason 패키지 없음: $name ($rest)"
@@ -1254,6 +1307,7 @@ main() {
   detect_platform
   REPO="$(resolve_repo)" || exit 2
   setup_path
+  if [ "$PLATFORM" = "wsl" ]; then win_home >/dev/null || true; fi
   case "$cmd" in
     install) cmd_install "$@" ;;
     update) cmd_update "$@" ;;
