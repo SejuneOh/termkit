@@ -10,7 +10,7 @@
     "zellij_config": "zellij/config.kdl",
     "install_script": "install.sh",
     "one_liner": "curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/install.sh | bash",
-    "cli": "bin/termkit (update, doctor, status, terminals, uninstall)",
+    "cli": "bin/termkit (update, upgrade, doctor, status, terminals, uninstall)",
     "tool_versions": "mise.toml",
     "nvim_install_lists": "nvim/lua/config/ensure.lua"
   },
