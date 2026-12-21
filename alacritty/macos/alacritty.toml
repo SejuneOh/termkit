@@ -1,5 +1,5 @@
 # ~/.config/alacritty/alacritty.toml
-# SejuneOh/WezTerm 의 .wezterm.lua 를 macOS + Alacritty 용으로 이식.
+# 이 저장소(SejuneOh/termkit)의 wezterm/.wezterm.lua 를 macOS + Alacritty 용으로 이식.
 #
 # 주의:
 #  - 탭/분할/워크스페이스는 Alacritty 에 없으므로 zellij 가 담당합니다.

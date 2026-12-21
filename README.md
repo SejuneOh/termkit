@@ -1,6 +1,6 @@
-# WezTerm + Neovim Dev Environment
+# termkit
 
-A complete terminal-driven development environment built around **WezTerm** (or
+Terminal development environment kit. A complete terminal-driven development environment built around **WezTerm** (or
 **Alacritty**) and **Neovim**, with optional **Claude Code** integration. One
 repo, three install paths, the same end state on every machine.
 
@@ -60,8 +60,8 @@ directory, `nvim/` config in `~/.config/nvim`, plugins synced, and (optionally)
 Double-click installers built automatically by GitHub Actions and published to
 the repo's [Releases](../../releases) page:
 
-- **Windows** → `WezTerm-DevEnv-Setup.exe` (Inno Setup)
-- **macOS** → `WezTerm-DevEnv-<version>.dmg` (component `.pkg`)
+- **Windows** → `termkit-Setup.exe` (Inno Setup)
+- **macOS** → `termkit-<version>.dmg` (component `.pkg`)
 
 Each release bundles the configs as a snapshot, so the artifact is fully
 self-contained — no `git clone`, no `curl`, no Claude needed. Both installers
@@ -93,7 +93,7 @@ for signing guidance.
 Already sitting in a WSL or Linux shell? Skip the GUI installer:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SejuneOh/WezTerm/main/installer/wsl/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/installer/wsl/install.sh | bash
 ```
 
 Pick components or pin a version:
@@ -155,8 +155,8 @@ brew install neovim ripgrep node fzf lazygit wezterm
 ### Clone and install
 
 ```bash
-git clone git@github.com:SejuneOh/WezTerm.git ~/dev/project/WezTerm
-cd ~/dev/project/WezTerm
+git clone git@github.com:SejuneOh/termkit.git ~/dev/project/termkit
+cd ~/dev/project/termkit
 bash scripts/install.sh                  # normal install
 bash scripts/install.sh --dry-run        # preview what would change
 bash scripts/install.sh --uninstall      # remove symlinks (keeps backups)

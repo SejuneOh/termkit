@@ -6,7 +6,7 @@
 # environment without a GUI installer, a clone, or Claude. Mirrors what the
 # .exe/.dmg do, for the terminal-first case.
 #
-#   curl -fsSL https://raw.githubusercontent.com/SejuneOh/WezTerm/main/installer/wsl/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/installer/wsl/install.sh | bash
 #   curl -fsSL .../install.sh | bash -s -- --components core,nerd-font,wezterm,claude --ref v1.0.0
 #
 # WSL specifics it handles that the cross-platform common installer can't:
@@ -19,7 +19,7 @@
 #
 set -euo pipefail
 
-REPO="SejuneOh/WezTerm"
+REPO="SejuneOh/termkit"
 REF="main"
 COMPONENTS="core,nerd-font,wezterm"
 DRY_RUN=0
