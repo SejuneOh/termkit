@@ -213,7 +213,8 @@ Inside the picker: `<C-j>` / `<C-k>` to move, `<CR>` to select, `<C-x>` horizont
 | `<leader>sh` | Horizontal split |
 | `<leader>se` | Equalize split sizes |
 | `<leader>sx` | Close current split |
-| `<C-h/j/k/l>` | Navigate splits (smart-splits, also crosses WezTerm panes) |
+| `<A-h/j/k/l>` | Navigate splits (smart-splits, also crosses WezTerm panes) |
+| `<A-Left/Down/Up/Right>` | Resize splits (smart-splits) |
 
 ---
 
