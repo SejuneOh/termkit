@@ -15,6 +15,8 @@ local function out(...)
 end
 
 local function finish()
+  -- 끝날 때 플러그인(세션 저장 등)이 데이터 폴더에 쓰지 않게 종료 autocmd 를 지운다
+  pcall(vim.api.nvim_clear_autocmds, { event = { "VimLeavePre", "VimLeave", "ExitPre" } })
   vim.cmd((failed and "cquit 1") or "qall!")
 end
 

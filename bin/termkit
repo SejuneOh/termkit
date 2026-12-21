@@ -1057,7 +1057,7 @@ EOF
     step "Neovim 실행 점검 (Mason·treesitter·플러그인 오류)"
     local tmp out tag kind st rest m_missing=0 p_missing=0 p_list="" other_err
     tmp="$(mktemp -d)"
-    out="$(XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" TERMKIT_NO_AUTO_INSTALL=1 nvim_sync status)"
+    out="$(cd "$tmp" && XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" TERMKIT_NO_AUTO_INSTALL=1 nvim_sync status)"
     rm -rf "$tmp"
     while read -r tag kind name st rest; do
       [ "$tag" = "TERMKIT" ] || continue
