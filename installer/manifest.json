@@ -1,5 +1,5 @@
 {
-  "$comment": "Single source of truth for the native installers. Human/AI reference (like SETUP.json). The platform bootstrap scripts hardcode these lists with comments pointing back here; keep them in sync when adding tools.",
+  "$comment": "LEGACY (removed in P3, issue 69): the recommended install is install.sh + bin/termkit with versions pinned in mise.toml. This file is the source of truth for the native installers only. Human/AI reference (like SETUP.json). The platform bootstrap scripts hardcode these lists with comments pointing back here; keep them in sync when adding tools.",
   "schema_version": "1.0.0",
   "product_name": "termkit",
   "product_id": "com.sejuneoh.termkit",
@@ -49,7 +49,7 @@
       "description": "WezTerm terminal emulator + config.",
       "tools": { "wezterm": { "winget": "wez.wezterm", "brew_cask": "wezterm" } },
       "config": {
-        "source": "wezterm/.wezterm.lua",
+        "source": "terminals/wezterm/.wezterm.lua",
         "dest": {
           "linux": "~/.wezterm.lua",
           "macos": "~/.wezterm.lua",
@@ -65,7 +65,7 @@
       "description": "Alacritty terminal emulator + OS-specific config.",
       "tools": { "alacritty": { "winget": "Alacritty.Alacritty", "brew_cask": "alacritty" } },
       "config": {
-        "source": { "macos": "alacritty/macos/alacritty.toml", "windows": "alacritty/windows/alacritty.toml", "linux": "alacritty/macos/alacritty.toml" },
+        "source": { "macos": "terminals/alacritty/macos/alacritty.toml", "windows": "terminals/alacritty/windows/alacritty.toml", "linux": "terminals/alacritty/macos/alacritty.toml" },
         "dest": {
           "linux": "~/.config/alacritty/alacritty.toml",
           "macos": "~/.config/alacritty/alacritty.toml",

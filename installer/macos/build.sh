@@ -38,7 +38,7 @@ echo "==> Staging payload at $PAYLOAD_INSTALL_PATH"
 DEST="$PKGROOT$PAYLOAD_INSTALL_PATH"
 mkdir -p "$DEST"
 # Bundle the configs + installer so postinstalls/bootstrap can run offline.
-for d in nvim wezterm alacritty claude installer; do
+for d in nvim terminals claude installer; do
   [ -e "$REPO_ROOT/$d" ] && cp -R "$REPO_ROOT/$d" "$DEST/"
 done
 

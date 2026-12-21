@@ -116,11 +116,11 @@ if is_wsl && { has wezterm || has alacritty; }; then
 
   if has wezterm; then
     winget_install "wez.wezterm"
-    place_windows_config "$SRC/wezterm/.wezterm.lua" "${USERPROFILE_WSL:+$USERPROFILE_WSL/.wezterm.lua}"
+    place_windows_config "$SRC/terminals/wezterm/.wezterm.lua" "${USERPROFILE_WSL:+$USERPROFILE_WSL/.wezterm.lua}"
   fi
   if has alacritty; then
     winget_install "Alacritty.Alacritty"
-    place_windows_config "$SRC/alacritty/windows/alacritty.toml" "${APPDATA_WSL:+$APPDATA_WSL/alacritty/alacritty.toml}"
+    place_windows_config "$SRC/terminals/alacritty/windows/alacritty.toml" "${APPDATA_WSL:+$APPDATA_WSL/alacritty/alacritty.toml}"
   fi
 elif ! is_wsl && { has wezterm || has alacritty; }; then
   warn "Not WSL: skipping GUI terminal install. On native Linux install WezTerm/Alacritty"
