@@ -8,11 +8,10 @@ local smart_splits = wezterm.plugin.require("https://github.com/mrjones2014/smar
 
 -- Font
 config.font = wezterm.font_with_fallback({
+  "OpenMono Nerd",
   "D2CodingLigature Nerd Font",
   "D2Coding",
   "Consolas",
-  "Segoe UI Emoji",
-  "Segoe UI Symbol",
 })
 config.font_size = 10.0
 
@@ -22,10 +21,8 @@ config.color_scheme = "Github Dark (Gogh)"
 -- Background Opacity
 config.window_background_opacity = 0.92
 
--- Default to WSL on Windows only; on macOS/Linux use the local login shell.
-if wezterm.target_triple:find("windows") then
-  config.default_domain = "WSL:Ubuntu"
-end
+-- Default to WSL
+config.default_domain = "WSL:Ubuntu"
 
 -- Tab Bar
 config.use_fancy_tab_bar = false
