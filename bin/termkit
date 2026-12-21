@@ -1051,13 +1051,21 @@ EOF
     if [ "$n_missing" -eq 0 ] && [ "$n_diff" -eq 0 ]; then d_ok "플러그인 $n_ok개 모두 lazy-lock 과 같음"; else d_fix "termkit update"; fi
   fi
 
-  # nvim 을 띄워 Mason·파서·플러그인 오류를 읽는다. 상태·캐시는 임시 폴더로 보내 기존 파일을 바꾸지 않는다
+  # nvim 을 띄워 Mason·파서·플러그인 오류를 읽는다. 기존 파일을 바꾸지 않도록
+  # 데이터 폴더는 임시 폴더로 바꾸고 플러그인(lazy)·파서(site)·Mason 패키지는 읽기용 링크로, Mason 레지스트리는 복사본으로 준다.
+  # (플러그인이 세션·목록 파일을 쓰거나 Mason 이 레지스트리를 새로 받아도 임시 폴더에만 남는다)
   # 플러그인이 빠져 있으면 nvim 이 시작하며 설치를 시도하므로 띄우지 않는다
   if command -v nvim >/dev/null 2>&1 && [ -d "$NVIM_DATA/lazy" ] && [ "${n_missing:-1}" -eq 0 ]; then
     step "Neovim 실행 점검 (Mason·treesitter·플러그인 오류)"
     local tmp out tag kind st rest m_missing=0 p_missing=0 p_list="" other_err
     tmp="$(mktemp -d)"
-    out="$(cd "$tmp" && XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" TERMKIT_NO_AUTO_INSTALL=1 nvim_sync status)"
+    mkdir -p "$tmp/data/nvim/mason"
+    [ -e "$NVIM_DATA/lazy" ] && ln -s "$NVIM_DATA/lazy" "$tmp/data/nvim/lazy"
+    [ -e "$NVIM_DATA/site" ] && ln -s "$NVIM_DATA/site" "$tmp/data/nvim/site"
+    [ -e "$NVIM_DATA/mason/packages" ] && ln -s "$NVIM_DATA/mason/packages" "$tmp/data/nvim/mason/packages"
+    [ -d "$NVIM_DATA/mason/registries" ] && cp -R "$NVIM_DATA/mason/registries" "$tmp/data/nvim/mason/registries"
+    out="$(cd "$tmp" && MISE_DATA_DIR="$MISE_DATA_DIR_EFF" XDG_DATA_HOME="$tmp/data" XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" \
+      TERMKIT_NO_AUTO_INSTALL=1 nvim_sync status)"
     rm -rf "$tmp"
     while read -r tag kind name st rest; do
       [ "$tag" = "TERMKIT" ] || continue
