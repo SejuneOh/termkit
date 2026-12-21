@@ -1,0 +1,66 @@
+name: 설치 시험
+
+# PR 의 checkout 으로 install.sh 를 실제로 실행하고 termkit doctor·nvim headless 점검을 한다 (이슈 #68).
+# 원격 main 의 원라이너를 받지 않고 checkout 에서 실행하므로 PR 의 변경이 그대로 시험된다.
+# 명령은 test/ci/run.sh 에 있고, 로컬 docker 시험도 같은 스크립트를 쓴다.
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - install.sh
+      - mise.toml
+      - bin/**
+      - lib/**
+      - nvim/**
+      - terminals/**
+      - zellij/**
+      - test/ci/**
+      - .github/workflows/install-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # mise(aqua 백엔드)가 GitHub API 를 부를 때 한도에 걸리지 않게 (run.sh 가 MISE_GITHUB_TOKEN 으로도 넘긴다)
+  GITHUB_TOKEN: ${{ github.token }}
+  MISE_GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  ubuntu:
+    name: Ubuntu 24.04 (컨테이너)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # 러너에는 도구가 많이 깔려 있어 깨끗한 환경이 아니다. 빈 ubuntu:24.04 컨테이너에서 시험한다
+    container:
+      image: ubuntu:24.04
+      env:
+        LANG: C.UTF-8
+        LC_ALL: C.UTF-8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # actions/checkout 이 .git 이 있는 checkout 을 만들려면 git 이 먼저 있어야 한다
+      - name: git 설치
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+      - uses: actions/checkout@v4
+      - name: 시스템 패키지
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash test/ci/prepare-ubuntu.sh
+      - name: 설치·점검
+        run: bash test/ci/run.sh
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: 설치·점검
+        run: bash test/ci/run.sh
