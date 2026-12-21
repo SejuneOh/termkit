@@ -1,5 +1,4 @@
 {
-  "$schema": "./docs/setup-schema.json",
   "project_type": "wezterm_neovim_dotfiles",
   "version": "0.1.0",
   "last_updated": "2026-12-21",
@@ -11,10 +10,9 @@
     "zellij_config": "zellij/config.kdl",
     "install_script": "install.sh",
     "one_liner": "curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/install.sh | bash",
-    "cli": "bin/termkit (update, doctor, status, terminals, uninstall)",
+    "cli": "bin/termkit (update, upgrade, doctor, status, terminals, uninstall)",
     "tool_versions": "mise.toml",
-    "nvim_install_lists": "nvim/lua/config/ensure.lua",
-    "legacy_install_script": "scripts/install.sh"
+    "nvim_install_lists": "nvim/lua/config/ensure.lua"
   },
   "install_paths": {
     "repo": "~/.local/share/termkit (or the checkout install.sh ran from; recorded in ~/.config/termkit/home)",

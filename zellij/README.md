@@ -4,7 +4,8 @@ Zellij terminal multiplexer config, kept alongside the WezTerm setup. Pairs
 well with **Alacritty** (which has no built-in tabs/splits) and works equally
 under WezTerm as a portable, terminal-agnostic layout/session layer.
 
-> Tested with **Zellij 0.43.x** on WSL2 (Ubuntu).
+> Version: **Zellij 0.46.1**, pinned in [`mise.toml`](../mise.toml) (`"aqua:zellij-org/zellij"`).
+> To change it, edit that line and run `termkit update`.
 
 ## Layout
 
@@ -16,18 +17,14 @@ zellij/
 
 ## Install location
 
-Copy `config.kdl` into:
+`termkit install` / `termkit update` **symlinks** the repo file into place (no copy):
 
 ```
-~/.config/zellij/config.kdl
+~/.config/zellij/config.kdl  ->  <termkit repo>/zellij/config.kdl
 ```
 
-Create the `~/.config/zellij` folder first if it does not exist:
-
-```bash
-mkdir -p ~/.config/zellij
-cp config.kdl ~/.config/zellij/config.kdl
-```
+Edit `zellij/config.kdl` in the repo (or through the link) and commit it.
+`termkit doctor` checks that the link points at the repo.
 
 Zellij does **not** hot-reload `config.kdl` into already-running sessions —
 start a new session (or restart existing ones) to pick up changes.

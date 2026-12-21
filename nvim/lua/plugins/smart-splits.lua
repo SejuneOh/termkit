@@ -1,5 +1,8 @@
+-- v2 로 고정: v3.0.0 (2026-10) 부터 WezTerm 연동이 별도 저장소(backend-wezterm)로 빠지고 자동 감지가 없어졌다.
+-- WezTerm 쪽은 terminals/wezterm/.wezterm.lua 에 같은 키(Alt+hjkl 이동, Alt+방향키 크기)를 직접 적어 두었다.
 return {
   "mrjones2014/smart-splits.nvim",
+  tag = "v2.1.1-final",
   config = function()
     local smart_splits = require("smart-splits")
     smart_splits.setup({
