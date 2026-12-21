@@ -1,0 +1,1254 @@
+#!/usr/bin/env bash
+#
+# termkit - 터미널 개발 환경(nvim·zellij·터미널 설정·도구)을 설치하고 유지한다.
+#
+# 사용법: termkit <명령> [옵션]
+#
+#   update              저장소 최신(git pull --ff-only) → 도구(mise) → 플러그인(Lazy restore) → Mason·파서, 바뀐 것 요약
+#   doctor              도구 버전·링크·터미널 설정·폰트·.NET 등을 점검 (읽기만, 문제 있으면 종료 코드 1)
+#   status              설치 위치, 저장소 버전, 원격 대비 상태, 구성요소
+#   terminals [list]    감지된 터미널과 설정 상태
+#   terminals push [--force] [이름]   저장소 설정을 터미널에 적용 (WSL 은 Windows 쪽에 복사, 다르면 --force 필요)
+#   terminals pull [이름]             Windows 쪽 등 복사본을 저장소로 가져옴 (검토 후 커밋)
+#   uninstall           termkit 이 만든 링크·셸 설정 제거 (백업·도구·저장소는 남김)
+#   install             설치 (보통 저장소 맨 위 install.sh 가 부른다)
+#   help                이 도움말
+#
+# 공통 옵션: --dry-run (아무것도 바꾸지 않고 할 일만 출력), --with-claude (install·update: ~/.claude 연결)
+#
+# 저장소 위치: $TERMKIT_HOME > ~/.config/termkit/home 에 기록된 경로 > 이 스크립트가 있는 저장소
+#
+# bash 3.2(macOS 기본)에서도 돌도록 연관 배열·mapfile 등을 쓰지 않는다.
+
+set -uo pipefail
+
+# ---------------------------------------------------------------------------
+# 출력
+# ---------------------------------------------------------------------------
+if [ -t 1 ]; then
+  C_B=$'\033[1;34m' C_G=$'\033[1;32m' C_Y=$'\033[1;33m' C_R=$'\033[1;31m' C_C=$'\033[1;36m' C_0=$'\033[0m'
+else
+  C_B='' C_G='' C_Y='' C_R='' C_C='' C_0=''
+fi
+info() { printf '%s[info]%s %s\n' "$C_B" "$C_0" "$*"; }
+ok()   { printf '%s[ ok ]%s %s\n' "$C_G" "$C_0" "$*"; }
+warn() { printf '%s[warn]%s %s\n' "$C_Y" "$C_0" "$*"; }
+err()  { printf '%s[fail]%s %s\n' "$C_R" "$C_0" "$*" >&2; }
+plan() { printf '%s[plan]%s %s\n' "$C_C" "$C_0" "$*"; }
+step() { printf '\n%s==> %s%s\n' "$C_B" "$*" "$C_0"; }
+# 실제로 바꾼 뒤의 결과 줄 (dry-run 에서는 [plan] 줄만 남기고 생략)
+did() { [ "$DRY_RUN" -eq 1 ] || ok "$@"; }
+
+DRY_RUN=0
+# run <명령...> : --dry-run 이면 출력만, 아니면 실행
+run() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    plan "$*"
+    return 0
+  fi
+  "$@"
+}
+
+TS="$(date +%Y%m%d-%H%M%S)"
+
+# ---------------------------------------------------------------------------
+# 경로
+# ---------------------------------------------------------------------------
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+TK_CONFIG_DIR="$CONFIG_HOME/termkit"
+TK_HOME_FILE="$TK_CONFIG_DIR/home"
+TK_COMPONENTS_FILE="$TK_CONFIG_DIR/components"
+BIN_DIR="$HOME/.local/bin"
+MISE_CONFIG_DIR_EFF="${MISE_CONFIG_DIR:-$CONFIG_HOME/mise}"
+MISE_DATA_DIR_EFF="${MISE_DATA_DIR:-$DATA_HOME/mise}"
+NVIM_DATA="$DATA_HOME/nvim"
+
+# 심볼릭 링크를 끝까지 따라가 절대 경로로 (readlink -f 가 없는 macOS 도 고려)
+canon() {
+  local p="$1" d b n=0
+  if readlink -f / >/dev/null 2>&1; then
+    readlink -f "$p" 2>/dev/null || printf '%s\n' "$p"
+    return
+  fi
+  while [ -L "$p" ] && [ "$n" -lt 40 ]; do
+    d="$(cd -P "$(dirname "$p")" 2>/dev/null && pwd)"
+    p="$(readlink "$p")"
+    case "$p" in /*) ;; *) p="$d/$p" ;; esac
+    n=$((n + 1))
+  done
+  d="$(cd -P "$(dirname "$p")" 2>/dev/null && pwd)" || { printf '%s\n' "$p"; return; }
+  b="$(basename "$p")"
+  if [ -d "$d/$b" ] && [ "$b" != "." ] && [ "$b" != ".." ]; then
+    (cd -P "$d/$b" && pwd)
+  else
+    printf '%s/%s\n' "$d" "$b"
+  fi
+}
+
+SELF_REPO="$(cd "$(dirname "$(canon "${BASH_SOURCE[0]}")")/.." && pwd)"
+
+resolve_repo() {
+  local r=""
+  if [ -n "${TERMKIT_HOME:-}" ]; then
+    r="$TERMKIT_HOME"
+  elif [ -f "$TK_HOME_FILE" ]; then
+    r="$(head -1 "$TK_HOME_FILE")"
+  else
+    r="$SELF_REPO"
+  fi
+  r="${r%/}"
+  if [ ! -f "$r/mise.toml" ] || [ ! -d "$r/nvim" ]; then
+    err "termkit 저장소를 찾지 못함: $r (mise.toml, nvim/ 이 있어야 함)"
+    err "TERMKIT_HOME=<저장소 경로> 로 알려 주거나 install.sh 를 다시 실행하세요."
+    exit 2
+  fi
+  (cd "$r" && pwd)
+}
+
+# termkit 이 관리하는 도구가 먼저 잡히도록 (셸에서 mise activate 한 것과 같은 효과)
+setup_path() {
+  case ":$PATH:" in *":$BIN_DIR:"*) ;; *) PATH="$BIN_DIR:$PATH" ;; esac
+  case ":$PATH:" in *":$MISE_DATA_DIR_EFF/shims:"*) ;; *) PATH="$MISE_DATA_DIR_EFF/shims:$PATH" ;; esac
+  export PATH
+}
+
+# ---------------------------------------------------------------------------
+# 플랫폼
+# ---------------------------------------------------------------------------
+detect_platform() {
+  # 시험용: TERMKIT_PLATFORM=linux|macos|wsl 로 감지를 덮어쓴다
+  if [ -n "${TERMKIT_PLATFORM:-}" ]; then PLATFORM="$TERMKIT_PLATFORM"; return; fi
+  case "$(uname -s)" in
+    Darwin) PLATFORM="macos" ;;
+    Linux)
+      # WSL 커널 위의 docker 컨테이너도 /proc/version 에 microsoft 가 보이므로 wslpath·WSL_DISTRO_NAME 까지 본다
+      if grep -qi microsoft /proc/version 2>/dev/null && { [ -n "${WSL_DISTRO_NAME:-}" ] || command -v wslpath >/dev/null 2>&1; }; then
+        PLATFORM="wsl"
+      else
+        PLATFORM="linux"
+      fi
+      ;;
+    *) PLATFORM="other" ;;
+  esac
+}
+
+pkg_hint() {
+  # 시스템 패키지 설치 명령 안내 (termkit 은 sudo 를 부르지 않는다)
+  if [ "$PLATFORM" = "macos" ]; then
+    case "$1" in
+      cc) echo "xcode-select --install" ;;
+      *) echo "brew install $1" ;;
+    esac
+  elif command -v apt-get >/dev/null 2>&1; then
+    case "$1" in
+      cc) echo "sudo apt-get install -y build-essential" ;;
+      python3-venv) echo "sudo apt-get install -y python3-venv" ;;
+      *) echo "sudo apt-get install -y $1" ;;
+    esac
+  elif command -v dnf >/dev/null 2>&1; then
+    case "$1" in
+      cc) echo "sudo dnf install -y gcc" ;;
+      python3-venv) echo "sudo dnf install -y python3" ;;
+      *) echo "sudo dnf install -y $1" ;;
+    esac
+  elif command -v pacman >/dev/null 2>&1; then
+    case "$1" in
+      cc) echo "sudo pacman -S gcc" ;;
+      python3-venv) echo "sudo pacman -S python" ;;
+      *) echo "sudo pacman -S $1" ;;
+    esac
+  else
+    echo "패키지 관리자로 $1 설치"
+  fi
+}
+
+has_cc() {
+  command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1
+}
+has_python_venv() {
+  command -v python3 >/dev/null 2>&1 && python3 -c 'import venv, ensurepip' >/dev/null 2>&1
+}
+
+# ---------------------------------------------------------------------------
+# 구성요소 (claude 는 선택)
+# ---------------------------------------------------------------------------
+has_component() { [ -f "$TK_COMPONENTS_FILE" ] && grep -qx "$1" "$TK_COMPONENTS_FILE"; }
+
+# ---------------------------------------------------------------------------
+# 링크
+# ---------------------------------------------------------------------------
+# 링크 목록: "이름|저장소 안 경로|링크 위치"
+core_links() {
+  echo "nvim|nvim|$CONFIG_HOME/nvim"
+  echo "zellij|zellij/config.kdl|$CONFIG_HOME/zellij/config.kdl"
+  echo "mise|mise.toml|$MISE_CONFIG_DIR_EFF/conf.d/termkit.toml"
+  echo "termkit|bin/termkit|$BIN_DIR/termkit"
+}
+
+claude_links() {
+  local f
+  for f in CLAUDE.md statusline-command.sh usage-fetch.py agents hooks; do
+    [ -e "$REPO/claude/$f" ] && echo "claude:$f|claude/$f|$HOME/.claude/$f"
+  done
+  for f in "$REPO"/claude/skills/*/; do
+    [ -d "$f" ] || continue
+    f="$(basename "$f")"
+    echo "claude:skills/$f|claude/skills/$f|$HOME/.claude/skills/$f"
+  done
+}
+
+# 링크 상태: ok | missing | broken | other(다른 곳을 가리킴) | copy-same | copy-diff
+link_state() {
+  local src="$1" dest="$2"
+  if [ -L "$dest" ]; then
+    if [ ! -e "$dest" ]; then echo broken; return; fi
+    if [ "$(canon "$dest")" = "$(canon "$src")" ]; then echo ok; else echo other; fi
+  elif [ -e "$dest" ]; then
+    if [ -d "$src" ] && [ -d "$dest" ]; then
+      if diff -rq "$src" "$dest" >/dev/null 2>&1; then echo copy-same; else echo copy-diff; fi
+    elif cmp -s "$src" "$dest"; then
+      echo copy-same
+    else
+      echo copy-diff
+    fi
+  else
+    echo missing
+  fi
+}
+
+# 저장소 경로 src 를 dest 에 링크. 같은 곳이면 건너뛰고, 다른 것이 있으면 백업 후 링크
+ensure_link() {
+  local src="$1" dest="$2" state
+  state="$(link_state "$src" "$dest")"
+  case "$state" in
+    ok)
+      ok "그대로: $dest"
+      return 0
+      ;;
+    missing) ;;
+    *)
+      warn "백업: $dest ($state) → $dest.backup-$TS"
+      run mv "$dest" "$dest.backup-$TS" || return 1
+      ;;
+  esac
+  run mkdir -p "$(dirname "$dest")" || return 1
+  run ln -s "$src" "$dest" || return 1
+  [ "$DRY_RUN" -eq 1 ] || ok "링크: $dest → $src"
+}
+
+apply_links() {
+  local name rel dest
+  while IFS='|' read -r name rel dest; do
+    [ -n "$name" ] || continue
+    ensure_link "$REPO/$rel" "$dest"
+  done <<EOF
+$(core_links)
+EOF
+}
+
+apply_claude() {
+  step "Claude Code 설정 (~/.claude)"
+  local name rel dest
+  run mkdir -p "$HOME/.claude/skills"
+  while IFS='|' read -r name rel dest; do
+    [ -n "$name" ] || continue
+    ensure_link "$REPO/$rel" "$dest"
+  done <<EOF
+$(claude_links)
+EOF
+  # settings.json 은 __HOME__ 을 실제 홈으로 바꿔야 해서 링크가 아니라 생성한다
+  local src="$REPO/claude/settings.json" dest="$HOME/.claude/settings.json" tmp
+  if [ -f "$src" ]; then
+    tmp="$(mktemp)"
+    sed "s#__HOME__#$HOME#g" "$src" >"$tmp"
+    if [ -f "$dest" ] && [ ! -L "$dest" ] && cmp -s "$tmp" "$dest"; then
+      ok "그대로: $dest"
+    else
+      if [ -e "$dest" ] || [ -L "$dest" ]; then
+        warn "백업: $dest → $dest.backup-$TS"
+        run mv "$dest" "$dest.backup-$TS"
+      fi
+      run cp "$tmp" "$dest" && did "생성: $dest (__HOME__ → $HOME)"
+    fi
+    rm -f "$tmp"
+  fi
+  local ex="$REPO/claude/skills/project-launcher/projects.json.example"
+  local real="$REPO/claude/skills/project-launcher/projects.json"
+  if [ -f "$ex" ] && [ ! -e "$real" ]; then
+    run cp "$ex" "$real" && info "project-launcher 목록 생성: $real (gitignore 됨, 직접 고쳐 쓰세요)"
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# 셸 설정 (mise activate)
+# ---------------------------------------------------------------------------
+RC_BEGIN="# >>> termkit >>>"
+RC_END="# <<< termkit <<<"
+
+rc_files() {
+  # profile: 비대화형 로그인 셸(bash -lc, IDE 등)에서도 도구가 잡히게 shims 를 PATH 에 넣는다
+  echo "profile|$HOME/.profile"
+  echo "bash|$HOME/.bashrc"
+  if [ -f "$HOME/.zshrc" ] || [ "$(basename "${SHELL:-}")" = "zsh" ]; then
+    echo "zsh|$HOME/.zshrc"
+  fi
+}
+
+ensure_shell_rc() {
+  local sh rc
+  while IFS='|' read -r sh rc; do
+    [ -n "$sh" ] || continue
+    if [ -f "$rc" ] && grep -qF "$RC_BEGIN" "$rc"; then
+      ok "그대로: $rc (termkit 블록 있음)"
+      continue
+    fi
+    if [ "$sh" != "profile" ] && [ -f "$rc" ] && grep -q 'mise activate' "$rc"; then
+      ok "그대로: $rc (mise activate 가 이미 있음)"
+      continue
+    fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+      plan "$rc 에 termkit 블록 추가 (PATH·mise)"
+      continue
+    fi
+    {
+      echo ""
+      echo "$RC_BEGIN"
+      echo 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
+      if [ "$sh" = "profile" ]; then
+        echo 'case ":$PATH:" in *":${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:"*) ;; *) export PATH="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:$PATH" ;; esac'
+      else
+        echo "command -v mise >/dev/null 2>&1 && eval \"\$(mise activate $sh)\""
+      fi
+      echo "$RC_END"
+    } >>"$rc"
+    ok "추가: $rc (termkit 블록: PATH·mise)"
+  done <<EOF
+$(rc_files)
+EOF
+}
+
+remove_shell_rc() {
+  local sh rc tmp
+  while IFS='|' read -r sh rc; do
+    [ -n "$sh" ] || continue
+    if [ ! -f "$rc" ] || ! grep -qF "$RC_BEGIN" "$rc"; then continue; fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+      plan "$rc 에서 termkit 블록 제거"
+      continue
+    fi
+    tmp="$(mktemp)"
+    awk -v b="$RC_BEGIN" -v e="$RC_END" '$0==b{skip=1;next} $0==e{skip=0;next} !skip' "$rc" >"$tmp" && cat "$tmp" >"$rc"
+    rm -f "$tmp"
+    ok "제거: $rc 의 termkit 블록"
+  done <<EOF
+$(rc_files)
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# mise
+# ---------------------------------------------------------------------------
+mise_bin() {
+  if command -v mise >/dev/null 2>&1; then command -v mise; elif [ -x "$BIN_DIR/mise" ]; then echo "$BIN_DIR/mise"; fi
+}
+
+ensure_mise() {
+  local m
+  m="$(mise_bin)"
+  if [ -n "$m" ]; then
+    ok "mise 있음: $m ($("$m" --version 2>/dev/null | head -1))"
+    return 0
+  fi
+  info "mise 설치 (공식 스크립트, $BIN_DIR/mise, sudo 없음)"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    plan "curl -fsSL https://mise.run | MISE_INSTALL_PATH=$BIN_DIR/mise sh"
+    return 0
+  fi
+  local log
+  log="$(mktemp)"
+  if ! curl -fsSL https://mise.run | MISE_INSTALL_PATH="$BIN_DIR/mise" sh >"$log" 2>&1; then
+    tail -20 "$log" | sed 's/^/    /'
+    rm -f "$log"
+    err "mise 설치 실패"
+    return 1
+  fi
+  rm -f "$log"
+  ok "mise 설치: $("$BIN_DIR/mise" --version | head -1)"
+}
+
+mise_install() {
+  local m
+  m="$(mise_bin)"
+  if [ -z "$m" ]; then
+    [ "$DRY_RUN" -eq 1 ] && { plan "mise trust $REPO/mise.toml && mise install"; return 0; }
+    err "mise 가 없음"
+    return 1
+  fi
+  # 저장소 안에서 mise 를 쓸 때 "신뢰하지 않은 설정" 경고가 나지 않게
+  run "$m" trust "$REPO/mise.toml" >/dev/null 2>&1 || true
+  if [ "$DRY_RUN" -eq 1 ]; then
+    plan "mise install (도구: $(tool_keys | tr '\n' ' '))"
+    return 0
+  fi
+  (cd "$HOME" && MISE_YES=1 "$m" install) || { err "mise install 실패"; return 1; }
+  "$m" reshim >/dev/null 2>&1 || true
+  ok "mise 도구 설치 완료"
+}
+
+# mise.toml 의 [tools] 에서 "키|버전"
+tool_entries() {
+  awk '
+    /^\[/ { intools = ($0 ~ /^\[tools\]/); next }
+    intools && /^[[:space:]]*[^#[:space:]]/ {
+      line=$0; sub(/[[:space:]]*#.*/, "", line)
+      n=index(line, "="); if (n==0) next
+      k=substr(line,1,n-1); v=substr(line,n+1)
+      gsub(/[[:space:]"]/, "", k); gsub(/[[:space:]"]/, "", v)
+      print k "|" v
+    }' "$REPO/mise.toml"
+}
+tool_keys() { tool_entries | cut -d'|' -f1; }
+
+# 도구 키 → 실행 파일 이름
+tool_bin() {
+  local short="${1##*/}"
+  short="${short##*:}"
+  case "$short" in
+    neovim) echo nvim ;;
+    ripgrep) echo rg ;;
+    *) echo "$short" ;;
+  esac
+}
+
+# 실행 파일의 버전 (x.y.z)
+tool_version() {
+  local bin="$1" out
+  case "$bin" in
+    nvim) out="$(nvim --version 2>/dev/null | head -1)" ;;
+    lazygit) out="$(lazygit --version 2>/dev/null | grep -oE 'version=[0-9]+\.[0-9]+\.[0-9]+' | head -1)" ;;
+    dotnet) out="$(dotnet --version 2>/dev/null)" ;;
+    *) out="$("$bin" --version 2>/dev/null | head -1)" ;;
+  esac
+  printf '%s\n' "$out" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1
+}
+
+# ---------------------------------------------------------------------------
+# nvim
+# ---------------------------------------------------------------------------
+lazy_restore() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    plan "nvim --headless '+Lazy! restore' +qa  (nvim/lazy-lock.json 버전대로)"
+    return 0
+  fi
+  command -v nvim >/dev/null 2>&1 || { err "nvim 이 없음 (mise install 확인)"; return 1; }
+  info "플러그인을 lazy-lock.json 버전대로 맞춤 (처음엔 1~2분)"
+  local log rc lock="$REPO/nvim/lazy-lock.json" saved lazy_dir="$NVIM_DATA/lazy/lazy.nvim" lazy_commit
+  # init.lua 는 lazy.nvim 을 stable 브랜치로 받는데, 그러면 lazy 가 lazy-lock.json 의 자기 줄을 stable 커밋으로 고쳐 쓴다.
+  # 그래서 처음 설치일 때는 lazy.nvim 을 잠금 커밋으로 먼저 받아 둔다.
+  lazy_commit="$(sed -n 's/^ *"lazy.nvim": *{.*"commit": *"\([0-9a-f]*\)".*/\1/p' "$lock")"
+  if [ ! -d "$lazy_dir" ] && [ -n "$lazy_commit" ]; then
+    git clone --quiet --filter=blob:none https://github.com/folke/lazy.nvim.git "$lazy_dir" &&
+      git -C "$lazy_dir" checkout --quiet "$lazy_commit" ||
+      warn "lazy.nvim 을 잠금 커밋($lazy_commit)으로 받지 못함"
+  fi
+  saved="$(mktemp)"
+  cp "$lock" "$saved"
+  log="$(mktemp)"
+  TERMKIT_NO_AUTO_INSTALL=1 nvim --headless "+Lazy! restore" +qa >"$log" 2>&1
+  rc=$?
+  # 잠금 파일은 저장소가 정한다. restore 가 고쳐 썼으면 되돌린다
+  if ! cmp -s "$lock" "$saved"; then
+    warn "Lazy 가 lazy-lock.json 을 고쳐 써서 되돌림 (저장소 버전 유지)"
+    cp "$saved" "$lock"
+    TERMKIT_NO_AUTO_INSTALL=1 nvim --headless "+Lazy! restore" +qa >>"$log" 2>&1
+  fi
+  rm -f "$saved"
+  if [ "$rc" -ne 0 ] || grep -qiE 'error|failed' "$log"; then
+    warn "Lazy restore 출력에 오류가 있음 (종료 코드 $rc):"
+    tail -20 "$log" | sed 's/^/    /'
+    rm -f "$log"
+    return 1
+  fi
+  rm -f "$log"
+  ok "플러그인 $(ls "$NVIM_DATA/lazy" 2>/dev/null | wc -l | tr -d ' ')개 (lazy-lock.json 기준)"
+}
+
+# lib/nvim-sync.lua 실행. $1 = install | status
+nvim_sync() {
+  TERMKIT_MODE="$1" nvim --headless -i NONE -c "luafile $REPO/lib/nvim-sync.lua" 2>&1
+}
+
+mason_and_parsers() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    plan "nvim --headless: Mason 패키지·treesitter 파서 설치 (nvim/lua/config/ensure.lua 목록)"
+    return 0
+  fi
+  info "Mason 패키지·treesitter 파서 설치 (nvim/lua/config/ensure.lua)"
+  local out n_ok=0 n_new=0 n_skip=0 n_fail=0 tag kind name state rest skipped_ts=""
+  out="$(TERMKIT_NO_AUTO_INSTALL=1 nvim_sync install)"
+  while read -r tag kind name state rest; do
+    [ "$tag" = "TERMKIT" ] || continue
+    case "$state" in
+      ok) n_ok=$((n_ok + 1)) ;;
+      installed) n_new=$((n_new + 1)); ok "설치: $kind $name" ;;
+      skipped)
+        n_skip=$((n_skip + 1))
+        if [ "$kind" = "parser" ]; then skipped_ts="$skipped_ts $name"; else warn "건너뜀: $kind $name ($rest)"; fi
+        ;;
+      failed) n_fail=$((n_fail + 1)); warn "실패: $kind $name $rest" ;;
+    esac
+  done <<EOF
+$out
+EOF
+  [ -z "$skipped_ts" ] || warn "건너뜀: treesitter 파서$skipped_ts (tree-sitter CLI 또는 C 컴파일러 없음)"
+  if ! grep -q '^TERMKIT ' <<<"$out"; then
+    warn "nvim 이 결과를 내지 않음:"
+    printf '%s\n' "$out" | tail -10 | sed 's/^/    /'
+    n_fail=$((n_fail + 1))
+  fi
+  info "Mason·파서: 이미 있음 $n_ok, 새로 설치 $n_new, 건너뜀 $n_skip, 실패 $n_fail"
+  if [ "$n_skip" -gt 0 ] || [ "$n_fail" -gt 0 ]; then prereq_hints; fi
+  # 시스템 도구(unzip·C 컴파일러·python3-venv)가 없어서 난 실패는 doctor 가 경고로 알리고, 여기서는 실패로 치지 않는다
+  if [ "$n_fail" -gt 0 ] && { ! command -v unzip >/dev/null 2>&1 || ! has_cc || ! has_python_venv; }; then
+    return 0
+  fi
+  [ "$n_fail" -eq 0 ]
+}
+
+prereq_hints() {
+  has_cc || warn "C 컴파일러 없음 → treesitter 파서를 빌드하지 못함. 설치: $(pkg_hint cc)"
+  command -v unzip >/dev/null 2>&1 || warn "unzip 없음 → zip 으로 배포되는 Mason 도구(stylua 등)를 받지 못함. 설치: $(pkg_hint unzip)"
+  has_python_venv || warn "python3 venv 없음 → Mason Python 도구(black·isort·pylint)를 받지 못함. 설치: $(pkg_hint python3-venv)"
+}
+
+# ---------------------------------------------------------------------------
+# 터미널 (앱은 설치하지 않고, 설치된 터미널의 설정만)
+# ---------------------------------------------------------------------------
+WIN_HOME_CACHE=""
+win_home() {
+  # Windows 사용자 폴더를 /mnt/c/... 로. TERMKIT_WIN_HOME 으로 바꿀 수 있다
+  if [ -n "${TERMKIT_WIN_HOME:-}" ]; then echo "$TERMKIT_WIN_HOME"; return 0; fi
+  if [ -n "$WIN_HOME_CACHE" ]; then echo "$WIN_HOME_CACHE"; return 0; fi
+  local cmd w
+  cmd="$(command -v cmd.exe 2>/dev/null || echo /mnt/c/Windows/System32/cmd.exe)"
+  [ -x "$cmd" ] || return 1
+  w="$( (cd /mnt/c 2>/dev/null && "$cmd" /c "echo %USERPROFILE%") 2>/dev/null | tr -d '\r')"
+  case "$w" in ''|*%USERPROFILE%*) return 1 ;; esac
+  WIN_HOME_CACHE="$(wslpath -u "$w" 2>/dev/null)" || return 1
+  [ -d "$WIN_HOME_CACHE" ] || return 1
+  echo "$WIN_HOME_CACHE"
+}
+
+# 터미널 목록: "이름|저장소 안 설정|설정 위치|방식(link/copy)" (설치된 것만)
+detected_terminals() {
+  local wh
+  case "$PLATFORM" in
+    macos)
+      if [ -d /Applications/Alacritty.app ] || [ -d "$HOME/Applications/Alacritty.app" ] || command -v alacritty >/dev/null 2>&1; then
+        echo "alacritty|terminals/alacritty/macos/alacritty.toml|$CONFIG_HOME/alacritty/alacritty.toml|link"
+      fi
+      if [ -d /Applications/WezTerm.app ] || [ -d "$HOME/Applications/WezTerm.app" ] || command -v wezterm >/dev/null 2>&1; then
+        echo "wezterm|terminals/wezterm/.wezterm.lua|$CONFIG_HOME/wezterm/wezterm.lua|link"
+      fi
+      ;;
+    linux)
+      command -v alacritty >/dev/null 2>&1 &&
+        echo "alacritty|terminals/alacritty/macos/alacritty.toml|$CONFIG_HOME/alacritty/alacritty.toml|link"
+      command -v wezterm >/dev/null 2>&1 &&
+        echo "wezterm|terminals/wezterm/.wezterm.lua|$CONFIG_HOME/wezterm/wezterm.lua|link"
+      ;;
+    wsl)
+      wh="$(win_home)" || return 0
+      if [ -e "/mnt/c/Program Files/Alacritty/alacritty.exe" ] || [ -d "$wh/scoop/apps/alacritty" ] ||
+        [ -e "$wh/AppData/Local/Microsoft/WinGet/Links/alacritty.exe" ] || [ -d "$wh/AppData/Roaming/alacritty" ]; then
+        echo "alacritty|terminals/alacritty/windows/alacritty.toml|$wh/AppData/Roaming/alacritty/alacritty.toml|copy"
+      fi
+      if [ -e "/mnt/c/Program Files/WezTerm/wezterm.exe" ] || [ -d "$wh/scoop/apps/wezterm" ] ||
+        [ -e "$wh/AppData/Local/Microsoft/WinGet/Links/wezterm.exe" ] || [ -e "$wh/.wezterm.lua" ]; then
+        echo "wezterm|terminals/wezterm/.wezterm.lua|$wh/.wezterm.lua|copy"
+      fi
+      ;;
+  esac
+  return 0
+}
+
+# 복사 방식 상태: same | different | missing (줄 끝 CR 은 무시)
+copy_state() {
+  local src="$1" dest="$2"
+  [ -f "$dest" ] || { echo missing; return; }
+  if diff -q <(tr -d '\r' <"$src") <(tr -d '\r' <"$dest") >/dev/null 2>&1; then echo same; else echo different; fi
+}
+
+terminal_state() {
+  local src="$1" dest="$2" how="$3"
+  if [ "$how" = "copy" ]; then copy_state "$src" "$dest"; else link_state "$src" "$dest"; fi
+}
+
+state_label() {
+  case "$1" in
+    ok) echo "링크 정상" ;;
+    same) echo "최신(저장소와 같음)" ;;
+    different) echo "다름" ;;
+    missing) echo "없음" ;;
+    broken) echo "깨진 링크" ;;
+    other) echo "다른 곳을 가리키는 링크" ;;
+    copy-same) echo "복사본(내용 같음, 링크 아님)" ;;
+    copy-diff) echo "복사본(내용 다름, 링크 아님)" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# 터미널 설정 적용. $1 = 1 이면 다른 내용도 덮어씀(백업 후), $2 = 대상 이름(없으면 전부)
+terminals_push() {
+  local force="$1" only="${2:-}" name rel dest how state found=0
+  while IFS='|' read -r name rel dest how; do
+    [ -n "$name" ] || continue
+    [ -z "$only" ] || [ "$only" = "$name" ] || continue
+    found=1
+    if [ "$how" = "link" ]; then
+      ensure_link "$REPO/$rel" "$dest"
+      continue
+    fi
+    state="$(copy_state "$REPO/$rel" "$dest")"
+    case "$state" in
+      same) ok "$name: 최신 ($dest)" ;;
+      missing)
+        run mkdir -p "$(dirname "$dest")" && run cp "$REPO/$rel" "$dest" && did "$name: 복사 → $dest"
+        ;;
+      different)
+        if [ "$force" -eq 1 ]; then
+          warn "$name: 백업 $dest → $dest.backup-$TS"
+          run cp "$dest" "$dest.backup-$TS" && run cp "$REPO/$rel" "$dest" && did "$name: 덮어씀 → $dest"
+        else
+          warn "$name: 다름 ($dest). 덮어쓰지 않음"
+          warn "    저장소로 가져오기: termkit terminals pull $name  /  저장소 것으로 덮어쓰기(백업): termkit terminals push --force $name"
+        fi
+        ;;
+    esac
+  done <<EOF
+$(detected_terminals)
+EOF
+  [ "$found" -eq 1 ] || info "감지된 터미널 없음${only:+ ($only)} (앱은 설치하지 않음, 설치돼 있으면 설정만 연결)"
+}
+
+terminals_pull() {
+  local only="${1:-}" name rel dest how state found=0
+  while IFS='|' read -r name rel dest how; do
+    [ -n "$name" ] || continue
+    [ -z "$only" ] || [ "$only" = "$name" ] || continue
+    found=1
+    if [ -L "$dest" ]; then
+      ok "$name: 링크라 가져올 것 없음 ($dest)"
+      continue
+    fi
+    if [ ! -f "$dest" ]; then
+      warn "$name: 설정 파일 없음 ($dest)"
+      continue
+    fi
+    state="$(copy_state "$REPO/$rel" "$dest")"
+    if [ "$state" = "same" ]; then
+      ok "$name: 이미 같음"
+      continue
+    fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+      plan "cp $dest → $REPO/$rel (CR 제거)"
+    else
+      tr -d '\r' <"$dest" >"$REPO/$rel"
+      ok "$name: 가져옴 $dest → $rel"
+    fi
+  done <<EOF
+$(detected_terminals)
+EOF
+  [ "$found" -eq 1 ] || info "감지된 터미널 없음${only:+ ($only)}"
+  [ "$DRY_RUN" -eq 1 ] || info "검토: git -C $REPO diff -- terminals/   (괜찮으면 커밋)"
+}
+
+terminals_list() {
+  local name rel dest how state found=0
+  info "플랫폼: $PLATFORM (터미널 앱은 설치하지 않고, 설치된 것의 설정만 관리)"
+  while IFS='|' read -r name rel dest how; do
+    [ -n "$name" ] || continue
+    found=1
+    state="$(terminal_state "$REPO/$rel" "$dest" "$how")"
+    printf '  %-10s %-5s %-28s %s\n' "$name" "$how" "$(state_label "$state")" "$dest"
+  done <<EOF
+$(detected_terminals)
+EOF
+  [ "$found" -eq 1 ] || info "감지된 터미널 없음"
+}
+
+# ---------------------------------------------------------------------------
+# 상태 스냅샷 (update 전후 비교용)
+# ---------------------------------------------------------------------------
+snapshot() {
+  local d k bin v
+  echo "repo $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)"
+  while IFS='|' read -r k v; do
+    [ -n "$k" ] || continue
+    bin="$(tool_bin "$k")"
+    echo "tool $bin $(tool_version "$bin" || true)"
+  done <<EOF
+$(tool_entries)
+EOF
+  for d in "$NVIM_DATA"/lazy/*/; do
+    [ -d "$d/.git" ] || continue
+    echo "plugin $(basename "$d") $(git -C "$d" rev-parse --short HEAD 2>/dev/null)"
+  done
+  for d in "$NVIM_DATA"/mason/packages/*/; do
+    [ -d "$d" ] || continue
+    v="$(grep -oE '"id": *"pkg:[^"]*"' "$d/mason-receipt.json" 2>/dev/null | head -1 | sed 's/.*@//; s/"$//')"
+    echo "mason $(basename "$d") ${v:-?}"
+  done
+  for d in "$DATA_HOME"/nvim/site/parser/*.so; do
+    [ -f "$d" ] || continue
+    echo "parser $(basename "$d" .so)"
+  done
+}
+
+# ---------------------------------------------------------------------------
+# 명령: install
+# ---------------------------------------------------------------------------
+cmd_install() {
+  local with_claude=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --with-claude) with_claude=1 ;;
+      --dry-run) DRY_RUN=1 ;;
+      *) err "알 수 없는 옵션: $1"; return 2 ;;
+    esac
+    shift
+  done
+  local fails=0
+  [ "$DRY_RUN" -eq 1 ] && info "DRY-RUN: 아무것도 바꾸지 않고 할 일만 출력합니다."
+  info "저장소: $REPO  플랫폼: $PLATFORM"
+
+  step "필수 도구"
+  local c miss=0
+  for c in git curl; do
+    if command -v "$c" >/dev/null 2>&1; then ok "$c 있음"; else err "$c 없음 → $(pkg_hint "$c")"; miss=1; fi
+  done
+  [ "$miss" -eq 0 ] || return 1
+  prereq_hints
+
+  step "설치 위치 기록 ($TK_HOME_FILE)"
+  if [ "$(head -1 "$TK_HOME_FILE" 2>/dev/null)" = "$REPO" ]; then
+    ok "그대로: $REPO"
+  elif [ "$DRY_RUN" -eq 1 ]; then
+    plan "echo $REPO > $TK_HOME_FILE"
+  else
+    mkdir -p "$TK_CONFIG_DIR" && echo "$REPO" >"$TK_HOME_FILE" && ok "기록: $REPO"
+  fi
+  if [ "$with_claude" -eq 1 ] && ! has_component claude; then
+    if [ "$DRY_RUN" -eq 1 ]; then plan "echo claude >> $TK_COMPONENTS_FILE"; else
+      mkdir -p "$TK_CONFIG_DIR" && echo claude >>"$TK_COMPONENTS_FILE"
+    fi
+  fi
+
+  step "도구 (mise, $REPO/mise.toml)"
+  ensure_mise || return 1
+  step "설정 링크"
+  apply_links || fails=$((fails + 1))
+  mise_install || fails=$((fails + 1))
+  step "셸 설정 (mise activate)"
+  ensure_shell_rc
+  if [ "$with_claude" -eq 1 ] || has_component claude; then apply_claude || fails=$((fails + 1)); fi
+  step "터미널 설정"
+  terminals_push 0
+  step "Neovim 플러그인"
+  lazy_restore || fails=$((fails + 1))
+  mason_and_parsers || fails=$((fails + 1))
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    step "점검"
+    plan "termkit doctor"
+    return 0
+  fi
+  step "점검 (termkit doctor)"
+  cmd_doctor
+  local drc=$?
+  echo
+  if [ "$fails" -eq 0 ] && [ "$drc" -eq 0 ]; then
+    ok "설치 완료. 새 셸을 열거나 'exec \$SHELL -l' 후 nvim 을 실행하세요."
+  else
+    warn "설치는 끝났지만 확인할 것이 있습니다 (위 [warn]/[fail]). 고친 뒤 'termkit update' 를 다시 실행하세요."
+  fi
+  [ "$fails" -eq 0 ] && [ "$drc" -eq 0 ]
+}
+
+# ---------------------------------------------------------------------------
+# 명령: update
+# ---------------------------------------------------------------------------
+cmd_update() {
+  local skip_pull=0 with_claude=0 before="${TERMKIT_SNAPSHOT:-}"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) DRY_RUN=1 ;;
+      --with-claude) with_claude=1 ;;
+      --skip-pull) skip_pull=1 ;;
+      *) err "알 수 없는 옵션: $1"; return 2 ;;
+    esac
+    shift
+  done
+  [ "$DRY_RUN" -eq 1 ] && info "DRY-RUN: 아무것도 바꾸지 않고 할 일만 출력합니다."
+  local fails=0
+  if [ -z "$before" ]; then
+    before="$(mktemp)"
+    snapshot >"$before"
+  fi
+
+  if [ "$skip_pull" -eq 0 ]; then
+    step "저장소 ($REPO)"
+    if ! git -C "$REPO" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+      info "원격 추적 브랜치가 없어 pull 을 건너뜀"
+    else
+      local old new
+      old="$(git -C "$REPO" rev-parse HEAD)"
+      if run git -C "$REPO" pull --ff-only --quiet; then
+        new="$(git -C "$REPO" rev-parse HEAD)"
+        if [ "$old" != "$new" ]; then
+          ok "저장소 갱신: ${old:0:7} → ${new:0:7}"
+          if ! git -C "$REPO" diff --quiet "$old" "$new" -- bin/termkit lib/; then
+            info "termkit 자체가 바뀌어 새 버전으로 이어서 실행"
+            local again=(update --skip-pull)
+            [ "$with_claude" -eq 1 ] && again+=(--with-claude)
+            TERMKIT_SNAPSHOT="$before" exec bash "$REPO/bin/termkit" "${again[@]}"
+          fi
+        else
+          ok "저장소 최신"
+        fi
+      else
+        warn "git pull --ff-only 실패 (로컬 변경·갈라진 이력). 지금 checkout 그대로 진행"
+        fails=$((fails + 1))
+      fi
+    fi
+  fi
+
+  if [ "$with_claude" -eq 1 ] && ! has_component claude; then
+    if [ "$DRY_RUN" -eq 1 ]; then plan "echo claude >> $TK_COMPONENTS_FILE"; else
+      mkdir -p "$TK_CONFIG_DIR" && echo claude >>"$TK_COMPONENTS_FILE"
+    fi
+  fi
+
+  step "도구 (mise)"
+  ensure_mise || return 1
+  step "설정 링크"
+  apply_links || fails=$((fails + 1))
+  mise_install || fails=$((fails + 1))
+  step "셸 설정 (mise activate)"
+  ensure_shell_rc
+  if has_component claude || [ "$with_claude" -eq 1 ]; then apply_claude || fails=$((fails + 1)); fi
+  step "터미널 설정"
+  terminals_push 0
+  step "Neovim 플러그인"
+  lazy_restore || fails=$((fails + 1))
+  mason_and_parsers || fails=$((fails + 1))
+
+  step "바뀐 것"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    info "(dry-run 이라 바뀐 것 없음)"
+  else
+    local after
+    after="$(mktemp)"
+    snapshot >"$after"
+    if diff -q "$before" "$after" >/dev/null; then
+      ok "바뀐 것 없음"
+    else
+      diff "$before" "$after" | sed -n 's/^< /  - /p; s/^> /  + /p'
+    fi
+    rm -f "$after"
+  fi
+  rm -f "$before"
+  [ "$fails" -eq 0 ]
+}
+
+# ---------------------------------------------------------------------------
+# 명령: doctor (읽기만)
+# ---------------------------------------------------------------------------
+D_FAIL=0
+D_WARN=0
+d_ok()   { ok "$*"; }
+d_warn() { warn "$*"; D_WARN=$((D_WARN + 1)); }
+d_fail() { printf '%s[fail]%s %s\n' "$C_R" "$C_0" "$*"; D_FAIL=$((D_FAIL + 1)); }
+d_fix()  { printf '       고치기: %s\n' "$*"; }
+
+find_nerd_font() {
+  local d
+  for d in "$HOME/Library/Fonts" /Library/Fonts "$DATA_HOME/fonts" "$HOME/.fonts" /usr/share/fonts /usr/local/share/fonts; do
+    [ -d "$d" ] || continue
+    [ -n "$(find "$d" -iname '*nerd*' -print 2>/dev/null | head -1)" ] && { echo "$d"; return 0; }
+  done
+  if [ "$PLATFORM" = "wsl" ]; then
+    local wh
+    wh="$(win_home 2>/dev/null)" || wh=""
+    for d in /mnt/c/Windows/Fonts ${wh:+"$wh/AppData/Local/Microsoft/Windows/Fonts"}; do
+      [ -d "$d" ] || continue
+      [ -n "$(find "$d" -maxdepth 1 -iname '*nerd*' -print 2>/dev/null | head -1)" ] && { echo "$d"; return 0; }
+    done
+  fi
+  if command -v fc-list >/dev/null 2>&1 && grep -qi 'nerd' <<<"$(fc-list 2>/dev/null)"; then
+    echo "fc-list"
+    return 0
+  fi
+  return 1
+}
+
+cmd_doctor() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) ;; # 읽기만 하므로 같음
+      *) err "알 수 없는 옵션: $1"; return 2 ;;
+    esac
+    shift
+  done
+  D_FAIL=0
+  D_WARN=0
+  local name rel dest how state k want bin have path m
+
+  step "저장소"
+  d_ok "위치: $REPO ($(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null) $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null))"
+  if [ -f "$TK_HOME_FILE" ] && [ "$(head -1 "$TK_HOME_FILE")" != "$REPO" ]; then
+    d_warn "기록된 위치($(head -1 "$TK_HOME_FILE"))와 지금 쓰는 위치가 다름"
+  elif [ ! -f "$TK_HOME_FILE" ]; then
+    d_warn "설치 위치 기록 없음 ($TK_HOME_FILE)"
+    d_fix "bash $REPO/install.sh"
+  fi
+
+  step "도구 (mise.toml 과 같은 버전인지)"
+  m="$(mise_bin)"
+  if [ -z "$m" ]; then
+    d_fail "mise 없음"
+    d_fix "bash $REPO/install.sh   (또는 curl -fsSL https://mise.run | sh)"
+  fi
+  while IFS='|' read -r k want; do
+    [ -n "$k" ] || continue
+    bin="$(tool_bin "$k")"
+    path="$(command -v "$bin" 2>/dev/null)"
+    if [ -z "$path" ]; then
+      d_fail "$bin 없음 (원하는 버전 $want)"
+      d_fix "termkit update"
+      continue
+    fi
+    have="$(tool_version "$bin")"
+    case "$have" in
+      "$want" | "$want".*) ;;
+      *)
+        d_fail "$bin $have (mise.toml: $want) - $path"
+        d_fix "termkit update   (셸에 mise activate 가 적용됐는지도 확인)"
+        continue
+        ;;
+    esac
+    case "$path" in
+      "$MISE_DATA_DIR_EFF"/*) d_ok "$bin $have" ;;
+      *) d_warn "$bin $have 이지만 mise 가 아닌 $path 가 먼저 잡힘" ;;
+    esac
+  done <<EOF
+$(tool_entries)
+EOF
+  local shell_ok=0 sh rc
+  while IFS='|' read -r sh rc; do
+    [ -n "$sh" ] || continue
+    if [ -f "$rc" ] && { grep -qF "$RC_BEGIN" "$rc" || grep -q 'mise activate' "$rc"; }; then shell_ok=1; fi
+  done <<EOF
+$(rc_files)
+EOF
+  if [ "$shell_ok" -eq 1 ]; then d_ok "셸 설정에 mise activate 있음"; else
+    d_warn "$HOME/.bashrc·.zshrc 에 mise activate 없음 (새 셸에서 고정 버전이 안 잡힐 수 있음)"
+    d_fix "termkit update"
+  fi
+
+  step "설정 링크"
+  while IFS='|' read -r name rel dest; do
+    [ -n "$name" ] || continue
+    state="$(link_state "$REPO/$rel" "$dest")"
+    if [ "$state" = "ok" ]; then d_ok "$name: $dest → 저장소"; else
+      d_fail "$name: $dest - $(state_label "$state")"
+      d_fix "termkit update   (기존 것은 *.backup-<시각> 으로 옮김)"
+    fi
+  done <<EOF
+$(core_links)
+EOF
+  if has_component claude; then
+    local bad=0
+    while IFS='|' read -r name rel dest; do
+      [ -n "$name" ] || continue
+      state="$(link_state "$REPO/$rel" "$dest")"
+      [ "$state" = "ok" ] || { d_fail "$name: $dest - $(state_label "$state")"; bad=1; }
+    done <<EOF
+$(claude_links)
+EOF
+    if [ "$bad" -eq 0 ]; then d_ok "claude: ~/.claude 링크 정상"; else d_fix "termkit update --with-claude"; fi
+  fi
+  case ":$PATH:" in
+    *":$BIN_DIR:"*) ;;
+    *) d_warn "$BIN_DIR 가 PATH 에 없음 (termkit 명령을 못 찾을 수 있음)" ;;
+  esac
+
+  step "터미널 설정"
+  local found=0
+  while IFS='|' read -r name rel dest how; do
+    [ -n "$name" ] || continue
+    found=1
+    state="$(terminal_state "$REPO/$rel" "$dest" "$how")"
+    case "$state" in
+      ok | same) d_ok "$name: $(state_label "$state") ($dest)" ;;
+      different)
+        d_warn "$name: 저장소와 다름 ($dest)"
+        d_fix "가져오기: termkit terminals pull $name  /  덮어쓰기(백업): termkit terminals push --force $name"
+        ;;
+      *)
+        d_warn "$name: $(state_label "$state") ($dest)"
+        d_fix "termkit terminals push $name"
+        ;;
+    esac
+  done <<EOF
+$(detected_terminals)
+EOF
+  [ "$found" -eq 1 ] || d_ok "감지된 터미널 없음 (앱이 없으면 건너뜀)"
+
+  step "글꼴·시스템 도구"
+  local fdir
+  if fdir="$(find_nerd_font)"; then d_ok "Nerd Font 있음 ($fdir)"; else
+    d_warn "Nerd Font 를 찾지 못함 (아이콘이 깨질 수 있음; 터미널이 도는 쪽에 설치. WSL 이면 Windows)"
+    d_fix "https://github.com/ryanoasis/nerd-fonts/releases (설정 기본: D2CodingLigature Nerd Font)"
+  fi
+  local no_cc=0 no_unzip=0 no_venv=0
+  if has_cc; then d_ok "C 컴파일러 있음"; else no_cc=1; d_warn "C 컴파일러 없음 (treesitter 파서 빌드)"; d_fix "$(pkg_hint cc)"; fi
+  if command -v unzip >/dev/null 2>&1; then d_ok "unzip 있음"; else no_unzip=1; d_warn "unzip 없음 (Mason zip 패키지)"; d_fix "$(pkg_hint unzip)"; fi
+  if has_python_venv; then d_ok "python3 venv 있음"; else no_venv=1; d_warn "python3 venv 없음 (Mason Python 도구)"; d_fix "$(pkg_hint python3-venv)"; fi
+  if command -v dotnet >/dev/null 2>&1; then
+    if grep -q '^Microsoft.NETCore.App 10\.' <<<"$(dotnet --list-runtimes 2>/dev/null)"; then
+      d_ok ".NET 10 런타임 있음 (C#/roslyn)"
+    else
+      d_warn "dotnet 은 있지만 .NET 10 런타임이 없음 (roslyn LSP 가 못 뜸)"
+      d_fix "mise.toml 의 dotnet 줄 주석 해제 → termkit update"
+    fi
+  else
+    d_ok "dotnet 없음 - C# 을 쓰려면 mise.toml 의 dotnet 줄 주석 해제 → termkit update (.NET 10)"
+  fi
+
+  step "Neovim 플러그인 (nvim/lazy-lock.json)"
+  local lock="$REPO/nvim/lazy-lock.json" p c cur n_ok=0 n_missing=0 n_diff=0
+  if [ ! -d "$NVIM_DATA/lazy" ]; then
+    d_fail "플러그인이 설치되지 않음 ($NVIM_DATA/lazy)"
+    d_fix "termkit update"
+  else
+    while IFS='|' read -r p c; do
+      [ -n "$p" ] || continue
+      if [ ! -d "$NVIM_DATA/lazy/$p" ]; then
+        n_missing=$((n_missing + 1))
+        d_fail "플러그인 없음: $p"
+        continue
+      fi
+      cur="$(git -C "$NVIM_DATA/lazy/$p" rev-parse HEAD 2>/dev/null)"
+      if [ "$cur" = "$c" ]; then n_ok=$((n_ok + 1)); else
+        n_diff=$((n_diff + 1))
+        d_warn "플러그인 버전이 lazy-lock 과 다름: $p (${cur:0:7} ≠ ${c:0:7})"
+      fi
+    done <<EOF
+$(sed -n 's/^ *"\([^"]*\)": *{.*"commit": *"\([0-9a-f]*\)".*/\1|\2/p' "$lock")
+EOF
+    if [ "$n_missing" -eq 0 ] && [ "$n_diff" -eq 0 ]; then d_ok "플러그인 $n_ok개 모두 lazy-lock 과 같음"; else d_fix "termkit update"; fi
+  fi
+
+  # nvim 을 띄워 Mason·파서·플러그인 오류를 읽는다. 상태·캐시는 임시 폴더로 보내 기존 파일을 바꾸지 않는다
+  # 플러그인이 빠져 있으면 nvim 이 시작하며 설치를 시도하므로 띄우지 않는다
+  if command -v nvim >/dev/null 2>&1 && [ -d "$NVIM_DATA/lazy" ] && [ "${n_missing:-1}" -eq 0 ]; then
+    step "Neovim 실행 점검 (Mason·treesitter·플러그인 오류)"
+    local tmp out tag kind st rest m_missing=0 p_missing=0 p_list="" other_err
+    tmp="$(mktemp -d)"
+    out="$(XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" TERMKIT_NO_AUTO_INSTALL=1 nvim_sync status)"
+    rm -rf "$tmp"
+    while read -r tag kind name st rest; do
+      [ "$tag" = "TERMKIT" ] || continue
+      case "$kind" in
+        mason)
+          [ "$st" = "ok" ] && continue
+          m_missing=$((m_missing + 1))
+          if { [ "$rest" = "pypi" ] && [ "$no_venv" -eq 1 ]; } || [ "$no_unzip" -eq 1 ]; then
+            d_warn "Mason 패키지 없음: $name ($rest) - 위 시스템 도구가 없어서일 수 있음"
+          else
+            d_fail "Mason 패키지 없음: $name ($rest)"
+          fi
+          ;;
+        parser)
+          [ "$st" = "ok" ] && continue
+          p_missing=$((p_missing + 1))
+          p_list="$p_list $name"
+          ;;
+        plugin) d_fail "플러그인 로드 오류: $name" ;;
+        health)
+          if [ "$st" = "0" ]; then d_ok "checkhealth lazy: ERROR 0"; else d_fail "checkhealth lazy: ERROR $st"; fi
+          ;;
+        health-line) printf '       %s\n' "$rest" ;;
+      esac
+    done <<EOF
+$out
+EOF
+    [ "$m_missing" -eq 0 ] && d_ok "Mason 패키지 모두 있음 (nvim/lua/config/ensure.lua)"
+    if [ "$p_missing" -eq 0 ]; then
+      d_ok "treesitter 파서 모두 있음"
+    elif [ "$no_cc" -eq 1 ]; then
+      d_warn "treesitter 파서 ${p_missing}개 없음 (C 컴파일러 없음):$p_list"
+    else
+      d_fail "treesitter 파서 ${p_missing}개 없음:$p_list"
+    fi
+    [ "$m_missing" -eq 0 ] && [ "$p_missing" -eq 0 ] || d_fix "시스템 도구를 설치한 뒤 termkit update"
+    other_err="$(printf '%s\n' "$out" | grep -v '^TERMKIT ' | grep -iE 'E[0-9]+:|error' | head -5)"
+    if [ -n "$other_err" ]; then
+      d_fail "nvim 시작 중 오류 출력:"
+      printf '%s\n' "$other_err" | sed 's/^/       /'
+    fi
+    grep -q '^TERMKIT health ' <<<"$out" || d_fail "nvim 점검이 끝나지 않음 (nvim --headless 로 직접 확인)"
+  fi
+
+  echo
+  if [ "$D_FAIL" -gt 0 ]; then
+    printf '%s결과: 문제 %d, 경고 %d%s\n' "$C_R" "$D_FAIL" "$D_WARN" "$C_0"
+    return 1
+  fi
+  printf '%s결과: 문제 0, 경고 %d%s\n' "$C_G" "$D_WARN" "$C_0"
+  return 0
+}
+
+# ---------------------------------------------------------------------------
+# 명령: status
+# ---------------------------------------------------------------------------
+cmd_status() {
+  local fetch=1
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --offline) fetch=0 ;;
+      --dry-run) fetch=0 ;;
+      *) err "알 수 없는 옵션: $1"; return 2 ;;
+    esac
+    shift
+  done
+  echo "termkit"
+  echo "  저장소     $REPO"
+  echo "  플랫폼     $PLATFORM ($(uname -m))"
+  local br head desc up
+  br="$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  head="$(git -C "$REPO" log -1 --format='%h %cs %s' 2>/dev/null)"
+  desc="$(git -C "$REPO" describe --tags --always 2>/dev/null)"
+  echo "  브랜치     $br ($desc)"
+  echo "  커밋       $head"
+  if up="$(git -C "$REPO" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"; then
+    [ "$fetch" -eq 1 ] && git -C "$REPO" fetch --quiet 2>/dev/null
+    echo "  원격 대비  $up 보다 뒤 $(git -C "$REPO" rev-list --count HEAD.."$up" 2>/dev/null), 앞 $(git -C "$REPO" rev-list --count "$up"..HEAD 2>/dev/null)$([ "$fetch" -eq 1 ] || echo ' (fetch 안 함)')"
+  else
+    echo "  원격 대비  추적 브랜치 없음"
+  fi
+  echo "  로컬 변경  $(git -C "$REPO" status --porcelain 2>/dev/null | wc -l | tr -d ' ')개"
+  echo "  구성요소   core$(has_component claude && echo ', claude')"
+  echo "  mise       $(m="$(mise_bin)"; [ -n "$m" ] && "$m" --version 2>/dev/null | head -1 || echo 없음)"
+  local k v
+  while IFS='|' read -r k v; do
+    [ -n "$k" ] || continue
+    printf '  %-10s %s (고정 %s)\n' "$(tool_bin "$k")" "$(tool_version "$(tool_bin "$k")" || true)" "$v"
+  done <<EOF
+$(tool_entries)
+EOF
+  echo "  플러그인   $(ls "$NVIM_DATA/lazy" 2>/dev/null | wc -l | tr -d ' ')개, Mason $(ls "$NVIM_DATA/mason/packages" 2>/dev/null | wc -l | tr -d ' ')개"
+  echo "터미널"
+  terminals_list | sed 's/^/  /'
+}
+
+# ---------------------------------------------------------------------------
+# 명령: terminals
+# ---------------------------------------------------------------------------
+cmd_terminals() {
+  local sub="list" force=0 only=""
+  if [ $# -gt 0 ]; then
+    case "$1" in list | push | pull) sub="$1"; shift ;; esac
+  fi
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) DRY_RUN=1 ;;
+      --force) force=1 ;;
+      -*) err "알 수 없는 옵션: $1"; return 2 ;;
+      *) only="$1" ;;
+    esac
+    shift
+  done
+  [ "$DRY_RUN" -eq 1 ] && info "DRY-RUN: 아무것도 바꾸지 않고 할 일만 출력합니다."
+  case "$sub" in
+    list) terminals_list ;;
+    push) terminals_push "$force" "$only" ;;
+    pull) terminals_pull "$only" ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------
+# 명령: uninstall
+# ---------------------------------------------------------------------------
+cmd_uninstall() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) DRY_RUN=1 ;;
+      *) err "알 수 없는 옵션: $1"; return 2 ;;
+    esac
+    shift
+  done
+  [ "$DRY_RUN" -eq 1 ] && info "DRY-RUN: 아무것도 바꾸지 않고 할 일만 출력합니다."
+  local name rel dest how
+  step "저장소를 가리키는 링크 제거"
+  while IFS='|' read -r name rel dest; do
+    [ -n "$name" ] || continue
+    if [ "$(link_state "$REPO/$rel" "$dest")" = "ok" ]; then
+      run rm "$dest" && did "제거: $dest"
+    elif [ -e "$dest" ] || [ -L "$dest" ]; then
+      info "건너뜀(termkit 링크 아님): $dest"
+    fi
+  done <<EOF
+$(core_links)
+$(claude_links)
+$(detected_terminals | awk -F'|' '$4=="link"{print $1"|"$2"|"$3}')
+EOF
+  [ -f "$HOME/.claude/settings.json" ] && has_component claude &&
+    info "$HOME/.claude/settings.json 은 생성한 파일이라 남김 (필요 없으면 지우세요)"
+  step "셸 설정"
+  remove_shell_rc
+  step "기록"
+  if [ -d "$TK_CONFIG_DIR" ]; then run rm -rf "$TK_CONFIG_DIR" && did "제거: $TK_CONFIG_DIR"; fi
+  step "남겨 둔 것"
+  local b
+  b="$(ls -d "$CONFIG_HOME"/nvim.backup-* "$CONFIG_HOME"/zellij/config.kdl.backup-* "$HOME"/.claude/*.backup-* \
+    "$MISE_CONFIG_DIR_EFF"/conf.d/termkit.toml.backup-* 2>/dev/null)"
+  if [ -n "$b" ]; then
+    info "백업 (되돌리려면 mv 로 원래 이름으로):"
+    printf '%s\n' "$b" | sed 's/^/    /'
+  else
+    info "백업 없음"
+  fi
+  info "WSL 의 Windows 쪽 터미널 설정은 복사본이라 그대로 둠"
+  info "도구·플러그인: mise implode (mise 와 도구 전부), rm -rf $NVIM_DATA (플러그인·Mason)"
+  info "저장소: rm -rf $REPO (로컬 변경이 없는지 먼저 확인)"
+}
+
+usage() {
+  sed -n '3,20p' "$SELF_REPO/bin/termkit" | sed 's/^# \{0,1\}//'
+}
+
+main() {
+  local cmd="${1:-help}"
+  [ $# -gt 0 ] && shift
+  case "$cmd" in
+    help | -h | --help) usage; return 0 ;;
+  esac
+  detect_platform
+  REPO="$(resolve_repo)" || exit 2
+  setup_path
+  case "$cmd" in
+    install) cmd_install "$@" ;;
+    update) cmd_update "$@" ;;
+    doctor) cmd_doctor "$@" ;;
+    status) cmd_status "$@" ;;
+    terminals) cmd_terminals "$@" ;;
+    uninstall) cmd_uninstall "$@" ;;
+    *) err "알 수 없는 명령: $cmd"; usage; return 2 ;;
+  esac
+}
+
+# 한 줄로 실행해야 update 중 git pull 로 이 파일이 바뀌어도 bash 가 바뀐 내용을 이어 읽지 않는다
+main "$@"; exit $?
