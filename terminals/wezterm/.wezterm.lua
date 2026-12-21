@@ -106,6 +106,17 @@ config.keys = {
 }
 
 -- Smart Splits (Neovim integration)
-smart_splits.apply_to_config(config)
+-- nvim/lua/plugins/smart-splits.lua 와 같은 키여야 WezTerm 창 ↔ nvim 분할 이동이 이어진다.
+-- 플러그인 기본값(이동 Ctrl+hjkl, 크기 Alt+hjkl)은 nvim 쪽(이동 Alt+hjkl, 크기 Alt+방향키)과 달라서 직접 준다.
+smart_splits.apply_to_config(config, {
+  direction_keys = {
+    move = { "h", "j", "k", "l" },
+    resize = { "LeftArrow", "DownArrow", "UpArrow", "RightArrow" },
+  },
+  modifiers = {
+    move = "META", -- Alt+hjkl: 분할 이동
+    resize = "META", -- Alt+방향키: 분할 크기
+  },
+})
 
 return config
