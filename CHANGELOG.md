@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.4.0](https://github.com/SejuneOh/termkit/compare/v0.3.0...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* **nvim:** claudecode.nvim으로 Claude Code CLI를 Neovim에 IDE처럼 연결 ([58c541a](https://github.com/SejuneOh/termkit/commit/58c541aef5d24cf64975258a7e74f275c7de57eb))
+* **nvim:** claudecode.nvim으로 Claude Code CLI를 Neovim에 IDE처럼 연결 ([7c77fd4](https://github.com/SejuneOh/termkit/commit/7c77fd4b35c8e03f3951e11db58f60048b16a120))
+* **nvim:** Neovim 0.12 기본 실행 취소 기록과 파일 비교 기능을 켬 ([cd69025](https://github.com/SejuneOh/termkit/commit/cd69025bd4ba60bfe7a025daa631a8702d44765b))
+* **nvim:** 화면 가독성 개선과 내장 실행 취소 기록·파일 비교 켜기 ([21ad97e](https://github.com/SejuneOh/termkit/commit/21ad97ec4fb38c4bb651a33eeab63bba68341c88))
+* 한 줄 설치 install.sh 와 termkit 명령 ([#67](https://github.com/SejuneOh/termkit/issues/67)) ([afc5c40](https://github.com/SejuneOh/termkit/commit/afc5c402a69993a1c4196720cddf70d2b9c4dc2f))
+* 한 줄 설치 install.sh 와 termkit 명령 (update·doctor) ([7481eba](https://github.com/SejuneOh/termkit/commit/7481ebaa7f298a4674f8fb3478c6793280932f7d))
+
+
+### Bug Fixes
+
+* **installer:** 원라이너가 압축 폴더 이름에 기대지 않게 고침 ([#65](https://github.com/SejuneOh/termkit/issues/65)) ([3b0e8fe](https://github.com/SejuneOh/termkit/commit/3b0e8fef0a4837084532891c37937f0e2f7cc797))
+* **nvim:** 자동완성 메뉴를 Tab과 화살표로도 선택 ([83fb31e](https://github.com/SejuneOh/termkit/commit/83fb31e9ca67c303c18d259e1b310f53853b166f))
+* PR [#74](https://github.com/SejuneOh/termkit/issues/74) 리뷰 반영 - 설정 덮어쓰기·설치 위치·doctor 판정 ([#67](https://github.com/SejuneOh/termkit/issues/67)) ([2128664](https://github.com/SejuneOh/termkit/commit/212866479d2124b13aa56b941ddc0c2108d4fe47))
+* termkit doctor 가 nvim 을 띄워도 세션·상태 파일을 쓰지 않게 함 ([#67](https://github.com/SejuneOh/termkit/issues/67)) ([a166fce](https://github.com/SejuneOh/termkit/commit/a166fcec1be71bbf4b6d6935fc3a061207a36861))
+* termkit doctor 가 nvim 점검이 끝나지 않았을 때 '모두 있음' 을 쓰지 않음 ([#67](https://github.com/SejuneOh/termkit/issues/67)) ([355a9ed](https://github.com/SejuneOh/termkit/commit/355a9ed9cbde14ef1b566291f1aaf5f722949940))
+* termkit doctor 의 nvim 점검을 임시 데이터 폴더에서 실행 ([#67](https://github.com/SejuneOh/termkit/issues/67)) ([a1ef52c](https://github.com/SejuneOh/termkit/commit/a1ef52c30cbe5b90bf77ea841b327644ea7b377e))
+* termkit update 의 pull 실패 안내를 실제 원인에 맞춤 ([#67](https://github.com/SejuneOh/termkit/issues/67)) ([b35a8f8](https://github.com/SejuneOh/termkit/commit/b35a8f817c3c02312187db734373f1ba3752a197))
+* **zellij:** 0.46 에서 하단 바가 두 줄이 되던 옛 플러그인 지정 3줄 제거 ([#66](https://github.com/SejuneOh/termkit/issues/66)) ([c2aa3e4](https://github.com/SejuneOh/termkit/commit/c2aa3e41bca5ef4e699d9c99f372e0889c9d3e20))
+* **zellij:** 0.46 에서 하단 바가 두 줄이 되던 옛 플러그인 지정 제거 ([09830c0](https://github.com/SejuneOh/termkit/commit/09830c065eb540022631562f2b69d3ec2541970c))
+* 컨테이너·SSH 세션에서는 Nerd Font 를 경고하지 않음 ([#67](https://github.com/SejuneOh/termkit/issues/67)) ([ff30cf7](https://github.com/SejuneOh/termkit/commit/ff30cf7ac0dd820eb88609f6355ce403ca93f28e))
+
 ## [0.3.0](https://github.com/SejuneOh/NvimDevelop/compare/v0.2.0...v0.3.0) (2026-11-20)
 
 
