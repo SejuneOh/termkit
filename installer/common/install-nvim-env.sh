@@ -7,7 +7,7 @@
 #   - Windows .exe, inside WSL (installer/windows)     -> runs with apt backend
 #   - directly on a Linux/WSL box for a no-package install
 #
-# It installs CLI tooling + Neovim (>= 0.10), copies the bundled configs into
+# It installs CLI tooling + Neovim (>= 0.12), copies the bundled configs into
 # place, optionally installs the portable Claude config, and bootstraps the
 # Neovim plugins. It does NOT install GUI terminals (WezTerm / Alacritty) —
 # those are platform-native and handled by the per-OS installers. The single

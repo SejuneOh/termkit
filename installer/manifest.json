@@ -19,8 +19,8 @@
         },
         "git":     { "winget": "Git.Git",                "brew": "git",     "apt": "git" },
         "node":    { "winget": "OpenJS.NodeJS.LTS",      "brew": "node",    "apt": "__nvm__", "purpose": "LSP servers" },
-        "ripgrep": { "winget": "BurntSushi.ripgrep.MSVC","brew": "ripgrep", "apt": "ripgrep", "purpose": "Telescope live grep" },
-        "fzf":     { "winget": "junegunn.fzf",           "brew": "fzf",     "apt": "fzf",     "purpose": "Workspace switcher / fuzzy find" },
+        "ripgrep": { "winget": "BurntSushi.ripgrep.MSVC","brew": "ripgrep", "apt": "ripgrep", "purpose": "fzf-lua live grep / file search" },
+        "fzf":     { "winget": "junegunn.fzf",           "brew": "fzf",     "apt": "fzf",     "purpose": "fzf-lua picker backend, workspace switcher" },
         "lazygit": { "winget": "JesseDuffield.lazygit",  "brew": "lazygit", "apt": "__release__", "purpose": "<leader>gg git UI" },
         "tree-sitter": { "brew": "tree-sitter-cli", "apt": "__release__", "minimum_version": "0.26.1", "purpose": "Builds Treesitter parsers (nvim-treesitter main)" }
       },

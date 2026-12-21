@@ -2,7 +2,7 @@
   "$schema": "./docs/setup-schema.json",
   "project_type": "wezterm_neovim_dotfiles",
   "version": "0.1.0",
-  "last_updated": "2026-04-15",
+  "last_updated": "2026-12-21",
   "goal": "Reproducible terminal + editor development environment (WezTerm + Neovim).",
   "target_platforms": ["wsl2_ubuntu", "linux", "macos"],
   "entry_points": {
@@ -24,7 +24,7 @@
     },
     {
       "name": "neovim",
-      "minimum_version": "0.10",
+      "minimum_version": "0.12",
       "check": "nvim --version | head -1",
       "install_hint": "Download from https://github.com/neovim/neovim/releases/latest (Ubuntu apt version is too old)."
     },
@@ -41,7 +41,7 @@
     {
       "name": "ripgrep",
       "check": "command -v rg",
-      "purpose": "Telescope live grep"
+      "purpose": "fzf-lua live grep / file search"
     },
     {
       "name": "nerd_font",
@@ -64,7 +64,8 @@
     "formatting",
     "linting",
     "git_integration",
-    "database_client"
+    "database_client",
+    "debugging_dotnet_and_ai"
   ],
   "stages": [
     {
@@ -73,7 +74,7 @@
       "file": "wezterm/.wezterm.lua",
       "applied_components": [
         "font_d2coding_nerd",
-        "theme_tokyo_night",
+        "theme_github_dark_gogh",
         "background_opacity_0.92",
         "tab_bar_plain",
         "window_padding_zero",
@@ -101,14 +102,17 @@
       "id": "ui_and_navigation",
       "status": "done",
       "plugins": [
-        { "id": "catppuccin", "spec": "nvim/lua/plugins/catppuccin.lua", "role": "color scheme (matches WezTerm)" },
+        { "id": "onedark.nvim", "spec": "nvim/lua/plugins/onedark.lua", "role": "color scheme (warm style, background lightened to gray #2f3033; Alacritty uses the same palette)" },
         { "id": "nvim-tree", "spec": "nvim/lua/plugins/nvim-tree.lua", "role": "file explorer", "keymaps": ["<leader>ee", "<leader>ef", "<leader>ec", "<leader>er"] },
-        { "id": "telescope", "spec": "nvim/lua/plugins/telescope.lua", "role": "fuzzy finder", "keymaps": ["<leader>ff", "<leader>fr", "<leader>fs", "<leader>fc", "<leader>fb", "<leader>fh"] },
+        { "id": "fzf-lua", "spec": "nvim/lua/plugins/fzf-lua.lua", "role": "fuzzy finder and vim.ui.select picker (needs fzf + ripgrep)", "keymaps": ["<leader>ff", "<leader>fF", "<leader>fr", "<leader>fs", "<leader>fc", "<leader>fb", "<leader>fh", "<leader>fk", "<leader>fR"] },
         { "id": "which-key", "spec": "nvim/lua/plugins/which-key.lua", "role": "keybinding discovery popup" },
         { "id": "alpha-nvim", "spec": "nvim/lua/plugins/alpha.lua", "role": "startup dashboard" },
         { "id": "bufferline", "spec": "nvim/lua/plugins/bufferline.lua", "role": "top tab bar", "keymaps": ["<Tab>", "<S-Tab>", "<leader>1-9", "<leader>bp", "<leader>bd"] },
         { "id": "lualine", "spec": "nvim/lua/plugins/lualine.lua", "role": "statusline" },
-        { "id": "dressing", "spec": "nvim/lua/plugins/dressing.lua", "role": "improved input/select UI" }
+        { "id": "noice.nvim", "spec": "nvim/lua/plugins/noice.lua", "role": "cmdline / messages / notifications UI (nui.nvim, nvim-notify)" },
+        { "id": "aerial.nvim", "spec": "nvim/lua/plugins/aerial.lua", "role": "symbol outline", "keymaps": ["<leader>o"] },
+        { "id": "flash.nvim", "spec": "nvim/lua/plugins/flash.lua", "role": "fast in-buffer jumps" },
+        { "id": "harpoon", "spec": "nvim/lua/plugins/harpoon.lua", "role": "pinned-file quick-switch", "keymaps": ["<leader>ha", "<leader>hh"] }
       ]
     },
     {
@@ -116,7 +120,9 @@
       "status": "done",
       "plugins": [
         { "id": "auto-session", "spec": "nvim/lua/plugins/auto-session.lua", "role": "per-directory session save/restore", "keymaps": ["<leader>ws", "<leader>wr"] },
-        { "id": "vim-maximizer", "spec": "nvim/lua/plugins/vim-maximizer.lua", "role": "split maximize toggle", "keymaps": ["<leader>sm"] }
+        { "id": "vim-maximizer", "spec": "nvim/lua/plugins/vim-maximizer.lua", "role": "split maximize toggle", "keymaps": ["<leader>sm"] },
+        { "id": "smart-splits.nvim", "spec": "nvim/lua/plugins/smart-splits.lua", "role": "split navigation/resizing shared with WezTerm panes" },
+        { "id": "toggleterm.nvim", "spec": "nvim/lua/plugins/toggleterm.lua", "role": "floating / horizontal / vertical terminals" }
       ]
     },
     {
@@ -125,25 +131,25 @@
       "plugins": [
         { "id": "nvim-treesitter", "spec": "nvim/lua/plugins/treesitter.lua", "role": "syntax highlighting & indentation", "languages": ["lua", "vim", "vimdoc", "javascript", "typescript", "tsx", "html", "css", "json", "yaml", "markdown", "markdown_inline", "bash", "python", "go", "rust", "c_sharp"] },
         { "id": "indent-blankline", "spec": "nvim/lua/plugins/indent-blankline.lua", "role": "indent guides" },
-        { "id": "nvim-autopairs", "spec": "nvim/lua/plugins/autopairs.lua", "role": "auto-close brackets", "depends_on": ["nvim-cmp (optional)"] },
-        { "id": "Comment.nvim", "spec": "nvim/lua/plugins/comment.lua", "role": "toggle comments (gcc)" },
+        { "id": "nvim-autopairs", "spec": "nvim/lua/plugins/autopairs.lua", "role": "auto-close brackets (after completion, blink.cmp auto_brackets closes them)" },
         { "id": "todo-comments", "spec": "nvim/lua/plugins/todo-comments.lua", "role": "TODO/FIXME highlighting", "keymaps": ["]t", "[t", "<leader>ft"] },
         { "id": "nvim-surround", "spec": "nvim/lua/plugins/surround.lua", "role": "surround text with delimiters" },
-        { "id": "substitute.nvim", "spec": "nvim/lua/plugins/substitute.lua", "role": "register-based substitution", "keymaps": ["s", "ss", "S"] }
-      ]
+        { "id": "substitute.nvim", "spec": "nvim/lua/plugins/substitute.lua", "role": "register-based substitution", "keymaps": ["s", "ss", "S"] },
+        { "id": "nvim-treesitter-context", "spec": "nvim/lua/plugins/treesitter-context.lua", "role": "sticky context header" },
+        { "id": "nvim-spectre", "spec": "nvim/lua/plugins/spectre.lua", "role": "project-wide find & replace" },
+        { "id": "nvim-ufo", "spec": "nvim/lua/plugins/ufo.lua", "role": "folding" },
+        { "id": "vim-illuminate", "spec": "nvim/lua/plugins/illuminate.lua", "role": "highlight word under cursor" },
+        { "id": "render-markdown.nvim", "spec": "nvim/lua/plugins/render-markdown.lua", "role": "inline markdown rendering" }
+      ],
+      "notes": ["Comments use Neovim's built-in gc / gcc (no comment plugin)."]
     },
     {
       "id": "autocomplete_and_snippets",
       "status": "done",
       "plugins": [
-        { "id": "nvim-cmp", "spec": "nvim/lua/plugins/nvim-cmp.lua", "role": "completion engine", "keymaps": ["<C-j>", "<C-k>", "<C-Space>", "<CR>", "<C-e>", "<C-b>", "<C-f>"] },
-        { "id": "cmp-nvim-lsp", "role": "LSP source for nvim-cmp" },
-        { "id": "cmp-buffer", "role": "current-buffer-word source" },
-        { "id": "cmp-path", "role": "file-path source" },
-        { "id": "cmp_luasnip", "role": "snippet source" },
-        { "id": "LuaSnip", "role": "snippet engine (version v2.*, jsregexp built)" },
-        { "id": "friendly-snippets", "role": "VSCode-style snippet collection (supports c_sharp, js, python, etc.)" },
-        { "id": "lspkind.nvim", "role": "icons in completion menu" }
+        { "id": "blink.cmp", "spec": "nvim/lua/plugins/blink-cmp.lua", "role": "completion engine (sources: lsp, path, snippets, buffer; dadbod in sql/mysql/plsql)", "keymaps": ["<C-j>", "<C-k>", "<Tab>", "<S-Tab>", "<C-Space>", "<CR>", "<C-e>", "<C-b>", "<C-f>"] },
+        { "id": "LuaSnip", "role": "snippet engine used by blink.cmp" },
+        { "id": "friendly-snippets", "role": "VSCode-style snippet collection (supports c_sharp, js, python, etc.)" }
       ],
       "verification": ["completion_popup_appears_on_typing", "snippets_expand_with_<CR>"]
     },
@@ -154,24 +160,25 @@
         { "id": "mason.nvim", "spec": "nvim/lua/plugins/mason.lua", "role": "LSP / formatter / linter installer" },
         { "id": "mason-lspconfig.nvim", "role": "bridge between mason and lspconfig, auto-install LSP servers" },
         { "id": "mason-tool-installer.nvim", "role": "auto-install formatters and linters" },
-        { "id": "nvim-lspconfig", "spec": "nvim/lua/plugins/lspconfig.lua", "role": "LSP client configuration" }
+        { "id": "nvim-lspconfig", "spec": "nvim/lua/plugins/lspconfig.lua", "role": "LSP client configuration" },
+        { "id": "SchemaStore.nvim", "spec": "nvim/lua/plugins/schemastore.lua", "role": "JSON / YAML schemas for jsonls and yamlls" }
       ],
-      "installed_lsp_servers": ["lua_ls", "ts_ls", "pyright", "html", "cssls", "jsonls"],
+      "installed_lsp_servers": ["lua_ls", "ts_ls", "pyright", "html", "cssls", "jsonls", "yamlls", "bashls", "dockerls", "marksman", "taplo"],
       "csharp_lsp": {
         "id": "roslyn",
         "plugin": "seblyng/roslyn.nvim",
         "spec": "nvim/lua/plugins/roslyn.lua",
         "note": "C# uses roslyn.nvim (NOT omnisharp). The Mason 'roslyn' package provides Microsoft.CodeAnalysis.LanguageServer.",
-        "runtime_requirement": ".NET 10 runtime. Roslyn LS v5.8+ targets Microsoft.NETCore.App 10.0; with only .NET 8 the server crashes on startup (exit code 150, 'You must install or update .NET to run this application') and C# completion/hover/definition do not work even though nvim-cmp loads.",
+        "runtime_requirement": ".NET 10 runtime. Roslyn LS v5.8+ targets Microsoft.NETCore.App 10.0; with only .NET 8 the server crashes on startup (exit code 150, 'You must install or update .NET to run this application') and C# completion/hover/definition do not work even though blink.cmp loads.",
         "fix": "Install the .NET 10 runtime (SDK also fine). macOS arm64: official dotnet-runtime-*-osx-arm64.pkg installs to /usr/local/share/dotnet where Roslyn's hostfxr resolves runtimes; .NET 8 SDK can remain alongside. Verify: 'dotnet --list-runtimes | grep 10.0'.",
         "known_noise": "easy-dotnet.nvim (nvim/lua/plugins/easy-dotnet.lua) registers an 'easy_dotnet' LSP whose 'dotnet-easydotnet' binary is not installed by default — harmless 'not executable' log error, unrelated to completion."
       },
       "keymaps": {
-        "gd": "go to definition (Telescope)",
+        "gd": "go to definition (fzf-lua)",
         "gD": "go to declaration",
         "gi": "go to implementation",
         "gt": "go to type definition",
-        "gR": "find references",
+        "gR": "find references (fzf-lua)",
         "K": "hover documentation",
         "<leader>ca": "code action",
         "<leader>rn": "rename symbol",
@@ -240,7 +247,8 @@
       "status": "done",
       "plugins": [
         { "id": "gitsigns.nvim", "spec": "nvim/lua/plugins/gitsigns.lua", "role": "inline git signs (add/change/delete markers in signcolumn) and hunk actions" },
-        { "id": "lazygit.nvim", "spec": "nvim/lua/plugins/lazygit.lua", "role": "launch lazygit CLI from Neovim", "requires_external": "lazygit binary (installed at ~/.local/bin/lazygit)" }
+        { "id": "lazygit.nvim", "spec": "nvim/lua/plugins/lazygit.lua", "role": "launch lazygit CLI from Neovim", "requires_external": "lazygit binary (installed at ~/.local/bin/lazygit)" },
+        { "id": "octo.nvim", "spec": "nvim/lua/plugins/octo.lua", "role": "GitHub issues and PRs inside Neovim (fzf-lua picker, needs gh)", "keymaps": ["<leader>GG", "<leader>Gi", "<leader>Gp"] }
       ],
       "keymaps_gitsigns_lazygit": {
         "]h / [h": "next / previous hunk",
@@ -262,7 +270,7 @@
       "plugins": [
         { "id": "vim-dadbod", "spec": "nvim/lua/plugins/dadbod.lua", "role": "DB connection and query execution engine" },
         { "id": "vim-dadbod-ui", "role": "sidebar UI for browsing connections, tables, queries" },
-        { "id": "vim-dadbod-completion", "role": "table/column autocomplete (integrates with nvim-cmp for sql filetypes)" }
+        { "id": "vim-dadbod-completion", "role": "table/column autocomplete (blink.cmp source vim_dadbod_completion.blink for sql filetypes)" }
       ],
       "supported_databases_for_user": ["mssql", "postgresql"],
       "required_external_cli": [
@@ -283,6 +291,16 @@
         "MSSQL URL format: sqlserver://user:pass@host:1433?database=dbname"
       ],
       "verification": ["DBUIToggle_opens_sidebar", "query_execution_returns_results"]
+    },
+    {
+      "id": "debugging_dotnet_and_ai",
+      "status": "done",
+      "plugins": [
+        { "id": "nvim-dap", "spec": "nvim/lua/plugins/dap.lua", "role": "debugger (with nvim-dap-ui, nvim-dap-virtual-text; netcoredbg for C#)" },
+        { "id": "neotest", "spec": "nvim/lua/plugins/neotest.lua", "role": "test runner (neotest-dotnet)" },
+        { "id": "easy-dotnet.nvim", "spec": "nvim/lua/plugins/easy-dotnet.lua", "role": "dotnet workflow helpers (its own LSP is disabled; roslyn.nvim is the C# server)" },
+        { "id": "claudecode.nvim", "spec": "nvim/lua/plugins/claudecode.lua", "role": "connects the Claude Code CLI to Neovim like an IDE", "keymaps": ["<leader>ac", "<leader>as", "<leader>aa", "<leader>ad"] }
+      ]
     },
     {
       "id": "basic_keymaps",
@@ -312,7 +330,7 @@
     }
   ],
   "user_preferences": {
-    "theme_family": "catppuccin_mocha",
+    "theme_family": "onedark_warm",
     "leader_key": "\\",
     "indent_guide_char": "┊",
     "transparency": true,
