@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/SejuneOh/termkit/compare/v0.4.0...v0.5.0) (2026-12-21)
+
+
+### Features
+
+* termkit upgrade 로 도구·플러그인 버전 올리기 ([a582844](https://github.com/SejuneOh/termkit/commit/a582844cace7d170239331e6a34968eb256504f8)), closes [#69](https://github.com/SejuneOh/termkit/issues/69)
+
+
+### Bug Fixes
+
+* **cli:** macOS bash 3.2 에서 doctor 가 "n_ok개: unbound variable" 로 죽는 문제 ([9245b95](https://github.com/SejuneOh/termkit/commit/9245b950ed7d3c031a35c1fa2ccf04381e8e6586))
+* **nvim:** macOS 에서는 netcoredbg 를 설치 목록에서 뺌 ([fd222b9](https://github.com/SejuneOh/termkit/commit/fd222b98a77d3771516394e5c6ebc1d7359ff297))
+* **nvim:** smart-splits 를 v2 로 고정하고 WezTerm 키 설정을 직접 적음 ([75f6066](https://github.com/SejuneOh/termkit/commit/75f6066210e296cc8a681e3725df3c33cdfdfdbc)), closes [#80](https://github.com/SejuneOh/termkit/issues/80)
+
 ## [0.4.0](https://github.com/SejuneOh/termkit/compare/v0.3.0...v0.4.0) (2026-12-21)
 
 
