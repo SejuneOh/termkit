@@ -6,12 +6,20 @@
   "goal": "Reproducible terminal + editor development environment (WezTerm + Neovim).",
   "target_platforms": ["wsl2_ubuntu", "linux", "macos"],
   "entry_points": {
-    "wezterm_config": "wezterm/.wezterm.lua",
+    "wezterm_config": "terminals/wezterm/.wezterm.lua",
     "neovim_config": "nvim/init.lua",
     "zellij_config": "zellij/config.kdl",
-    "install_script": "scripts/install.sh"
+    "install_script": "install.sh",
+    "one_liner": "curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/install.sh | bash",
+    "cli": "bin/termkit (update, doctor, status, terminals, uninstall)",
+    "tool_versions": "mise.toml",
+    "nvim_install_lists": "nvim/lua/config/ensure.lua",
+    "legacy_install_script": "scripts/install.sh"
   },
   "install_paths": {
+    "repo": "~/.local/share/termkit (or the checkout install.sh ran from; recorded in ~/.config/termkit/home)",
+    "mise_tools": "~/.config/mise/conf.d/termkit.toml -> mise.toml",
+    "termkit": "~/.local/bin/termkit -> bin/termkit",
     "wezterm": "~/.config/wezterm/wezterm.lua",
     "neovim": "~/.config/nvim",
     "zellij": "~/.config/zellij/config.kdl"
@@ -71,7 +79,7 @@
     {
       "id": "wezterm_config",
       "status": "done",
-      "file": "wezterm/.wezterm.lua",
+      "file": "terminals/wezterm/.wezterm.lua",
       "applied_components": [
         "font_d2coding_nerd",
         "theme_github_dark_gogh",

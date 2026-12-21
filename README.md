@@ -1,8 +1,9 @@
 # termkit
 
 **termkit** is a terminal-driven development environment built around **WezTerm**
-(or **Alacritty**) and **Neovim**, with optional **Claude Code** integration. One
-repo, three install paths, the same end state on every machine.
+(or **Alacritty**) and **Neovim**, with optional **Claude Code** integration.
+Install it with one line, keep it in sync with one command (`termkit update`),
+and check it with another (`termkit doctor`).
 
 > Tested on **WSL2 (Ubuntu)**, **macOS**, and plain Linux. Windows is supported
 > as a Windows-terminal + WSL-shell hybrid (terminal on Windows, dev env in WSL).
@@ -16,9 +17,11 @@ repo, three install paths, the same end state on every machine.
 - **Neovim 0.12+** with a curated ~40-plugin stack: LSP, Treesitter, fzf-lua,
   blink.cmp, lazygit, DAP, dadbod, Roslyn (.NET), claudecode.nvim, and more.
   Plugin versions are pinned in `nvim/lazy-lock.json`.
-- Three ways to install: a **native `.exe` / `.dmg`** double-click installer, a
-  **`curl … | bash`** one-liner for WSL/Linux, or the **dotfiles symlink** flow
-  for hacking on the configs themselves.
+- **One-line install** (`install.sh`) for WSL Ubuntu, Linux and macOS, no sudo.
+  Tool versions are pinned in [`mise.toml`](./mise.toml), plugins in
+  `nvim/lazy-lock.json`, Mason packages in `nvim/lua/config/ensure.lua`.
+- Configs are **symlinked** to the checkout, so `termkit update` (or `git pull`)
+  is all it takes to follow the repo.
 - A portable **Claude Code** config under `claude/` that mirrors `~/.claude/`,
   so the same skills/hooks/agents follow you to every machine.
 
@@ -26,7 +29,9 @@ repo, three install paths, the same end state on every machine.
 
 ## Table of Contents
 
-- [Choose an install path](#choose-an-install-path)
+- [Install](#install)
+- [The `termkit` command](#the-termkit-command)
+- [Legacy install paths](#legacy-install-paths)
 - [Path 1 — Native installer (`.exe` / `.dmg`)](#path-1--native-installer-exe--dmg)
 - [Path 2 — WSL / Linux one-liner](#path-2--wsl--linux-one-liner)
 - [Path 3 — Dotfiles symlink (for developing the configs)](#path-3--dotfiles-symlink-for-developing-the-configs)
@@ -42,7 +47,89 @@ repo, three install paths, the same end state on every machine.
 
 ---
 
-## Choose an install path
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/install.sh | bash
+```
+
+Options (after `bash -s --`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/install.sh | bash -s -- --with-claude   # also link ~/.claude
+curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/install.sh | bash -s -- --dry-run       # print the plan only
+```
+
+From a checkout, `bash install.sh` uses that checkout instead of cloning
+(handy when you edit the configs). `TERMKIT_HOME=<dir>` picks another location.
+
+What it does — all inside your home directory, **never calls sudo**:
+
+1. Checks `git` and `curl` (if missing it prints the install command and stops).
+2. Clones the repo to `~/.local/share/termkit` (kept as is if it exists) and
+   records the location in `~/.config/termkit/home`.
+3. Installs [mise](https://mise.jdx.dev) to `~/.local/bin` and the pinned tools
+   from [`mise.toml`](./mise.toml): Neovim, Node, ripgrep, fzf, lazygit,
+   tree-sitter CLI, zellij (optional: .NET). `mise.toml` is linked as
+   `~/.config/mise/conf.d/termkit.toml`, so the versions apply everywhere.
+   A small block in `~/.profile`, `~/.bashrc` (and `~/.zshrc`) activates mise.
+4. **Links** the configs (existing files move to `*.backup-<timestamp>`):
+   `~/.config/nvim` → `nvim/`, `~/.config/zellij/config.kdl` → `zellij/config.kdl`.
+5. Restores plugins to `nvim/lazy-lock.json` and installs Mason packages and
+   Treesitter parsers listed in `nvim/lua/config/ensure.lua`.
+6. Applies terminal configs for terminals that are **already installed** (see below).
+7. Links `~/.local/bin/termkit` and runs `termkit doctor`.
+
+System packages that need root are only reported, with the command to run:
+a C compiler (Treesitter parsers), `unzip` (some Mason packages) and
+`python3-venv` (Python formatters). On Ubuntu:
+`sudo apt-get install -y build-essential unzip python3-venv`, then `termkit update`.
+
+Targets: WSL Ubuntu, Linux, macOS. Windows users install WSL first, then run the one-liner inside it.
+
+## The `termkit` command
+
+| Command | What it does |
+|---|---|
+| `termkit update` | `git pull --ff-only` → `mise install` → re-link configs → `Lazy! restore` → Mason / parsers, then prints what changed. Running it twice changes nothing the second time. |
+| `termkit doctor` | Read-only check: tool versions vs `mise.toml`, links (missing / broken / copies), terminal configs, Nerd Font, C compiler / unzip / python venv, .NET 10 for C#, plugins vs `lazy-lock.json`, Mason / parsers, `checkhealth lazy`. Prints a fix command for each problem; exit code 1 on failure. |
+| `termkit status` | Install location, branch / commit, ahead / behind the remote, pinned vs installed versions, terminals. |
+| `termkit terminals` | Detected terminals and whether their config matches the repo. |
+| `termkit terminals push [--force] [name]` | Apply the repo config. A copy that differs is **not** overwritten unless `--force` (which backs it up first). |
+| `termkit terminals pull [name]` | Copy the live (e.g. Windows-side) config back into the repo for review and commit. |
+| `termkit uninstall` | Remove the links and shell blocks termkit created; lists backups. Tools, plugins and the repo are left in place. |
+| `termkit help` | Usage. |
+
+Every command that writes accepts `--dry-run`. `install` / `update` accept `--with-claude`.
+
+**Terminals** — termkit never installs a terminal app; it only manages configs
+under [`terminals/`](./terminals) for the ones it finds:
+
+| Platform | Alacritty | WezTerm | How |
+|---|---|---|---|
+| macOS / Linux | `~/.config/alacritty/alacritty.toml` | `~/.config/wezterm/wezterm.lua` | symlink |
+| WSL | `%APPDATA%\alacritty\alacritty.toml` | `%USERPROFILE%\.wezterm.lua` | copy (Windows can't follow WSL links) |
+
+On WSL, if the Windows-side file was edited and differs from the repo,
+`termkit update` leaves it alone and `termkit doctor` reports it; choose
+`termkit terminals pull` (keep your edits, commit them) or
+`termkit terminals push --force` (take the repo version, backup kept).
+
+**Versions** are pinned: tools in `mise.toml`, plugins in `nvim/lazy-lock.json`,
+Mason packages by name in `nvim/lua/config/ensure.lua`. Bump them in the repo,
+commit, then run `termkit update` on each machine.
+
+**Test container** — `test/docker/Dockerfile` builds a plain Ubuntu 24.04 with a
+non-root user `dev` for trying the installer (see the comments in the file).
+
+---
+
+## Legacy install paths
+
+> The paths below are the **old way** and will be removed (installers and
+> `scripts/` in P3, issue #69). Prefer [Install](#install) above.
+
+### Choose an install path
 
 | You want to… | Use this path |
 |---|---|
@@ -166,7 +253,7 @@ bash scripts/install.sh --uninstall      # remove symlinks (keeps backups)
 `scripts/install.sh` will:
 1. Verify prerequisites (Neovim ≥ 0.12, git, ripgrep, node, wezterm; warns about optional dotnet, lazygit).
 2. Back up any existing configs as `*.backup-<timestamp>`.
-3. Symlink `wezterm/.wezterm.lua` → `~/.config/wezterm/wezterm.lua` and `nvim/` → `~/.config/nvim/`.
+3. Symlink `terminals/wezterm/.wezterm.lua` → `~/.config/wezterm/wezterm.lua` and `nvim/` → `~/.config/nvim/`.
 4. Run `nvim --headless "+Lazy! restore" +qa` to install plugins at the versions pinned in `nvim/lazy-lock.json`.
 
 ### (Optional) Symlink the Claude Code config too
@@ -217,8 +304,8 @@ Neovim config doesn't care).
 
 ### WezTerm (default)
 
-Config: [`wezterm/.wezterm.lua`](./wezterm/.wezterm.lua) → installed as
-`~/.wezterm.lua` (or `~/.config/wezterm/wezterm.lua` via the dotfiles script).
+Config: [`terminals/wezterm/.wezterm.lua`](./terminals/wezterm/.wezterm.lua) → linked as
+`~/.config/wezterm/wezterm.lua` (macOS / Linux) or copied to `%USERPROFILE%\.wezterm.lua` (WSL).
 
 - **Font:** D2CodingLigature Nerd Font
 - **Theme:** Github Dark (Gogh) (opacity 0.92)
@@ -237,9 +324,9 @@ Windows but drops you into your WSL home directory.
 
 ### Alacritty (alternative)
 
-Configs: [`alacritty/macos/alacritty.toml`](./alacritty/macos/alacritty.toml)
-and [`alacritty/windows/alacritty.toml`](./alacritty/windows/alacritty.toml).
-See [`alacritty/README.md`](./alacritty/README.md) for the full breakdown.
+Configs: [`terminals/alacritty/macos/alacritty.toml`](./terminals/alacritty/macos/alacritty.toml)
+(also used on Linux) and [`terminals/alacritty/windows/alacritty.toml`](./terminals/alacritty/windows/alacritty.toml).
+See [`terminals/alacritty/README.md`](./terminals/alacritty/README.md) for the full breakdown.
 
 - **macOS** — native zsh, OneDark Warm theme, D2CodingLigature Nerd Font Mono.
   Ports the WezTerm config (`option_as_alt = "Both"`), fully opaque.
@@ -497,19 +584,24 @@ config that mirrors `~/.claude/`. Install via [Path 1](#path-1--native-installer
 .
 ├── README.md                  — this file
 ├── SETUP.json                 — machine-readable manifest (for AI assistants)
-├── wezterm/
-│   └── .wezterm.lua           — WezTerm config (default terminal)
-├── alacritty/
-│   ├── README.md              — Alacritty install + keybind notes
-│   ├── macos/alacritty.toml   — macOS host, native zsh
-│   └── windows/alacritty.toml — Windows host, launches WSL Ubuntu zsh
+├── install.sh                 — one-line installer (curl | bash, or bash install.sh in a checkout)
+├── mise.toml                  — pinned tool versions (linked as ~/.config/mise/conf.d/termkit.toml)
+├── bin/termkit                — the termkit command (update, doctor, status, terminals, uninstall)
+├── lib/nvim-sync.lua          — headless helper: Mason packages, Treesitter parsers, status
+├── test/docker/Dockerfile     — plain Ubuntu 24.04 + non-root user for install tests
+├── terminals/                 — terminal configs only (apps are not installed)
+│   ├── wezterm/.wezterm.lua   — WezTerm config
+│   └── alacritty/
+│       ├── README.md          — Alacritty install + keybind notes
+│       ├── macos/alacritty.toml   — macOS / Linux host, native zsh
+│       └── windows/alacritty.toml — Windows host, launches WSL Ubuntu zsh
 ├── nvim/
 │   ├── init.lua               — bootstraps lazy.nvim
 │   ├── lazy-lock.json         — plugin lockfile (installers restore these versions)
 │   ├── ftplugin/              — per-filetype settings
 │   ├── lsp/                   — per-server vim.lsp.config definitions
 │   └── lua/
-│       ├── config/            — options.lua, keymaps.lua
+│       ├── config/            — options.lua, keymaps.lua, ensure.lua (Mason / parser lists)
 │       └── plugins/           — one file per plugin spec (~40)
 ├── zellij/                    — terminal multiplexer config (tabs/splits/sessions)
 │   ├── config.kdl             — full keybind + plugin config
@@ -522,10 +614,10 @@ config that mirrors `~/.claude/`. Install via [Path 1](#path-1--native-installer
 │   ├── agents/
 │   ├── hooks/
 │   └── skills/{obsidian,pr-draft,project-launcher,readable}/
-├── scripts/
+├── scripts/                   — legacy (removed in P3)
 │   ├── install.sh             — dotfiles-symlink installer (Path 3)
 │   └── install-claude.sh      — symlink claude/ into ~/.claude/
-├── installer/                 — native installers (.exe, .dmg, WSL one-liner)
+├── installer/                 — legacy native installers (.exe, .dmg, old WSL one-liner; removed in P3)
 │   ├── README.md              — how releases & components work
 │   ├── manifest.json          — single source of truth for tool IDs
 │   ├── common/install-nvim-env.sh — shared Neovim/CLI bootstrap
@@ -545,6 +637,7 @@ config that mirrors `~/.claude/`. Install via [Path 1](#path-1--native-installer
 
 | Installed via | Update method |
 |---|---|
+| `install.sh` (recommended) | `termkit update`. Pulls the repo, then brings tools, links, plugins and Mason packages back to the pinned state. |
 | Native installer (`.exe` / `.dmg`) | Download the newer release and run it again. Backs up existing configs as `*.backup-<timestamp>` and re-bundles the snapshot. |
 | WSL / Linux one-liner | Re-run the same `curl … \| bash`. Idempotent — re-fetches the channel and re-copies the configs. |
 | Dotfiles symlink (`scripts/install.sh`) | `git pull` in the checkout. Live configs are symlinked, so changes apply immediately. Re-run `scripts/install-claude.sh` only if `claude/settings.json` changed (it's copied, not symlinked). |
@@ -574,7 +667,8 @@ A machine-readable manifest lives at [`SETUP.json`](./SETUP.json), describing:
 - Each installed component, its role, and verification steps
 - Pending items and their dependencies
 
-The installer's tool catalog (winget / brew / apt IDs, config paths per OS,
+Pinned tool versions are in [`mise.toml`](./mise.toml); what `termkit` installs is
+described in [Install](#install). The legacy installers' tool catalog (winget / brew / apt IDs, config paths per OS,
 component selection rules) lives at [`installer/manifest.json`](./installer/manifest.json).
 
 Use these files to:
