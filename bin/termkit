@@ -1089,12 +1089,19 @@ EOF
           if [ "$st" = "0" ]; then d_ok "checkhealth lazy: ERROR 0"; else d_fail "checkhealth lazy: ERROR $st"; fi
           ;;
         health-line) printf '       %s\n' "$rest" ;;
+        error) d_fail "nvim 점검 오류: $name $rest" ;;
       esac
     done <<EOF
 $out
 EOF
-    [ "$m_missing" -eq 0 ] && d_ok "Mason 패키지 모두 있음 (nvim/lua/config/ensure.lua)"
-    if [ "$p_missing" -eq 0 ]; then
+    if ! grep -q '^TERMKIT health ' <<<"$out"; then
+      :  # 점검이 끝나지 않았으면 아래에서 실패로 알리고, 모두 있다는 줄은 쓰지 않는다
+    elif [ "$m_missing" -eq 0 ]; then
+      d_ok "Mason 패키지 모두 있음 (nvim/lua/config/ensure.lua)"
+    fi
+    if ! grep -q '^TERMKIT health ' <<<"$out"; then
+      :
+    elif [ "$p_missing" -eq 0 ]; then
       d_ok "treesitter 파서 모두 있음"
     elif [ "$no_cc" -eq 1 ]; then
       d_warn "treesitter 파서 ${p_missing}개 없음 (C 컴파일러 없음):$p_list"
