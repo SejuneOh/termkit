@@ -10,6 +10,7 @@ blur = false
 decorations = "Full"
 startup_mode = "Windowed"
 dynamic_title = true
+dynamic_padding = true
 
 [window.dimensions]
 columns = 140
@@ -26,16 +27,25 @@ multiplier = 3
 [font]
 size = 11.0
 
+[font.offset]
+x = 0
+y = 4
+
+# 글자를 셀 안에서 위로 올려 밑줄(URL 힌트, 한글 입력 밑줄)과 겹치지 않게 한다
+[font.glyph_offset]
+x = 0
+y = 2
+
 [font.normal]
-family = "D2CodingLigature Nerd Font"
+family = "OpenMono D2 Nerd"
 style = "Regular"
 
 [font.bold]
-family = "D2CodingLigature Nerd Font"
+family = "OpenMono D2 Nerd"
 style = "Bold"
 
 [font.italic]
-family = "D2CodingLigature Nerd Font"
+family = "OpenMono D2 Nerd"
 style = "Italic"
 
 [cursor]
@@ -51,10 +61,10 @@ args = ["-d", "Ubuntu", "--cd", "~"]
 hide_when_typing = true
 
 [selection]
-save_to_clipboard = true
+save_to_clipboard = false
 semantic_escape_chars = ",│`|:\"' ()[]{}<>\t"
 
-# OneDark Warm theme (navarasu/onedark.nvim, lighter gray background, text contrast raised)
+# OneDark Warm theme (navarasu/onedark.nvim, background: bg_d)
 [colors.primary]
 background = "#2f3033"
 foreground = "#d0d3d8"
@@ -121,3 +131,6 @@ action = "DecreaseFontSize"
 key = "Key0"
 mods = "Control"
 action = "ResetFontSize"
+
+[debug]
+log_level = "Error"
