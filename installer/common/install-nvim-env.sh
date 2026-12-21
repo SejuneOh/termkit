@@ -7,7 +7,7 @@
 #   - Windows .exe, inside WSL (installer/windows)     -> runs with apt backend
 #   - directly on a Linux/WSL box for a no-package install
 #
-# It installs CLI tooling + Neovim (>= 0.10), copies the bundled configs into
+# It installs CLI tooling + Neovim (>= 0.12), copies the bundled configs into
 # place, optionally installs the portable Claude config, and bootstraps the
 # Neovim plugins. It does NOT install GUI terminals (WezTerm / Alacritty) —
 # those are platform-native and handled by the per-OS installers. The single
@@ -228,14 +228,14 @@ install_claude_config() {
 }
 
 bootstrap_plugins() {
-  info "Bootstrapping Neovim plugins (lazy.nvim sync; may take a minute)..."
+  info "Bootstrapping Neovim plugins (lazy.nvim restore to lazy-lock.json; may take a minute)..."
   local nvim_bin="nvim"
   command -v nvim >/dev/null 2>&1 || nvim_bin="$HOME/.local/bin/nvim"
   if [ "$DRY_RUN" -eq 1 ]; then
-    plan "$nvim_bin --headless '+Lazy! sync' +qa"
+    plan "$nvim_bin --headless '+Lazy! restore' +qa"
   else
-    "$nvim_bin" --headless "+Lazy! sync" +qa 2>&1 | tail -5 \
-      || warn "lazy sync returned non-zero; open Neovim and run :Lazy to inspect."
+    "$nvim_bin" --headless "+Lazy! restore" +qa 2>&1 | tail -5 \
+      || warn "lazy restore returned non-zero; open Neovim and run :Lazy to inspect."
   fi
 }
 

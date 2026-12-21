@@ -66,7 +66,7 @@ install_terminal_wezterm() {
   run "brew install --cask wezterm || true"
   info "Placing WezTerm config -> ~/.wezterm.lua"
   backup_existing "$HOME/.wezterm.lua"
-  run "cp '$PAYLOAD/wezterm/.wezterm.lua' '$HOME/.wezterm.lua'"
+  run "cp '$PAYLOAD/terminals/wezterm/.wezterm.lua' '$HOME/.wezterm.lua'"
 }
 
 install_terminal_alacritty() {
@@ -76,7 +76,7 @@ install_terminal_alacritty() {
   info "Placing Alacritty config -> $CONFIG_HOME/alacritty/alacritty.toml"
   backup_existing "$CONFIG_HOME/alacritty/alacritty.toml"
   run "mkdir -p '$CONFIG_HOME/alacritty'"
-  run "cp '$PAYLOAD/alacritty/macos/alacritty.toml' '$CONFIG_HOME/alacritty/alacritty.toml'"
+  run "cp '$PAYLOAD/terminals/alacritty/macos/alacritty.toml' '$CONFIG_HOME/alacritty/alacritty.toml'"
 }
 
 install_font() {

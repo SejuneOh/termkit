@@ -1,10 +1,10 @@
 {
-  "$comment": "Single source of truth for the native installers. Human/AI reference (like SETUP.json). The platform bootstrap scripts hardcode these lists with comments pointing back here; keep them in sync when adding tools.",
+  "$comment": "LEGACY (removed in P3, issue 69): the recommended install is install.sh + bin/termkit with versions pinned in mise.toml. This file is the source of truth for the native installers only. Human/AI reference (like SETUP.json). The platform bootstrap scripts hardcode these lists with comments pointing back here; keep them in sync when adding tools.",
   "schema_version": "1.0.0",
-  "product_name": "WezTerm DevEnv",
-  "product_id": "com.sejuneoh.wezterm-devenv",
+  "product_name": "termkit",
+  "product_id": "com.sejuneoh.termkit",
   "publisher": "SejuneOh",
-  "repo": "git@github.com:SejuneOh/WezTerm.git",
+  "repo": "git@github.com:SejuneOh/termkit.git",
   "components": {
     "core": {
       "selectable": false,
@@ -19,8 +19,8 @@
         },
         "git":     { "winget": "Git.Git",                "brew": "git",     "apt": "git" },
         "node":    { "winget": "OpenJS.NodeJS.LTS",      "brew": "node",    "apt": "__nvm__", "purpose": "LSP servers" },
-        "ripgrep": { "winget": "BurntSushi.ripgrep.MSVC","brew": "ripgrep", "apt": "ripgrep", "purpose": "Telescope live grep" },
-        "fzf":     { "winget": "junegunn.fzf",           "brew": "fzf",     "apt": "fzf",     "purpose": "Workspace switcher / fuzzy find" },
+        "ripgrep": { "winget": "BurntSushi.ripgrep.MSVC","brew": "ripgrep", "apt": "ripgrep", "purpose": "fzf-lua live grep / file search" },
+        "fzf":     { "winget": "junegunn.fzf",           "brew": "fzf",     "apt": "fzf",     "purpose": "fzf-lua picker backend, workspace switcher" },
         "lazygit": { "winget": "JesseDuffield.lazygit",  "brew": "lazygit", "apt": "__release__", "purpose": "<leader>gg git UI" },
         "tree-sitter": { "brew": "tree-sitter-cli", "apt": "__release__", "minimum_version": "0.26.1", "purpose": "Builds Treesitter parsers (nvim-treesitter main)" }
       },
@@ -32,7 +32,7 @@
           "windows": "%LOCALAPPDATA%/nvim"
         }
       },
-      "post_install": "nvim --headless \"+Lazy! sync\" +qa"
+      "post_install": "nvim --headless \"+Lazy! restore\" +qa"
     },
     "nerd-font": {
       "selectable": true,
@@ -49,7 +49,7 @@
       "description": "WezTerm terminal emulator + config.",
       "tools": { "wezterm": { "winget": "wez.wezterm", "brew_cask": "wezterm" } },
       "config": {
-        "source": "wezterm/.wezterm.lua",
+        "source": "terminals/wezterm/.wezterm.lua",
         "dest": {
           "linux": "~/.wezterm.lua",
           "macos": "~/.wezterm.lua",
@@ -65,7 +65,7 @@
       "description": "Alacritty terminal emulator + OS-specific config.",
       "tools": { "alacritty": { "winget": "Alacritty.Alacritty", "brew_cask": "alacritty" } },
       "config": {
-        "source": { "macos": "alacritty/macos/alacritty.toml", "windows": "alacritty/windows/alacritty.toml", "linux": "alacritty/macos/alacritty.toml" },
+        "source": { "macos": "terminals/alacritty/macos/alacritty.toml", "windows": "terminals/alacritty/windows/alacritty.toml", "linux": "terminals/alacritty/macos/alacritty.toml" },
         "dest": {
           "linux": "~/.config/alacritty/alacritty.toml",
           "macos": "~/.config/alacritty/alacritty.toml",
@@ -89,13 +89,13 @@
   },
   "targets": {
     "windows": {
-      "artifact": "WezTerm-DevEnv-Setup.exe",
+      "artifact": "termkit-Setup.exe",
       "builder": "Inno Setup (installer/windows/installer.iss)",
       "model": "Terminals (WezTerm/Alacritty) install on Windows; Neovim + CLI + Claude config install inside WSL via the common bootstrap.",
       "package_manager": "winget (terminals on Windows), apt+nvm (inside WSL)"
     },
     "macos": {
-      "artifact": "WezTerm-DevEnv.dmg",
+      "artifact": "termkit.dmg",
       "builder": "pkgbuild + productbuild + hdiutil (installer/macos/build.sh)",
       "model": "Everything installs on macOS via Homebrew.",
       "package_manager": "Homebrew"
@@ -107,7 +107,7 @@
     "wsl": {
       "artifact": "curl-able installer/wsl/install.sh",
       "model": "For shells already inside WSL: installs Neovim + CLI + Claude in WSL, and places the GUI terminal config on the Windows side (%USERPROFILE%/%APPDATA% via /mnt/c) with a best-effort winget.exe install over WSL interop.",
-      "one_liner": "curl -fsSL https://raw.githubusercontent.com/SejuneOh/WezTerm/main/installer/wsl/install.sh | bash"
+      "one_liner": "curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/installer/wsl/install.sh | bash"
     }
   }
 }

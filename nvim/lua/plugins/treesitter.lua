@@ -1,25 +1,6 @@
 -- main 브랜치는 파서 설치만 맡는다. 하이라이트·들여쓰기는 FileType 마다 직접 켠다.
 -- 파서 빌드에 tree-sitter CLI(0.26.1+)와 C 컴파일러가 필요하다.
-local ensure_installed = {
-  "lua",
-  "vim",
-  "vimdoc",
-  "javascript",
-  "typescript",
-  "tsx",
-  "html",
-  "css",
-  "json",
-  "yaml",
-  "markdown",
-  "markdown_inline",
-  "bash",
-  "python",
-  "go",
-  "rust",
-  "c_sharp",
-  "sql",
-}
+local ensure_installed = require("config.ensure").treesitter -- 목록은 config/ensure.lua 한곳에
 
 return {
   "nvim-treesitter/nvim-treesitter",
@@ -36,7 +17,7 @@ return {
         has_cli = vim.fn.executable("tree-sitter") == 1
         if not has_cli then
           vim.notify(
-            "tree-sitter CLI 가 없어 파서를 설치하지 않습니다. installer/common/install-nvim-env.sh 를 참고해 설치하세요.",
+            "tree-sitter CLI 가 없어 파서를 설치하지 않습니다. `termkit update` 로 설치하세요.",
             vim.log.levels.WARN
           )
         end
@@ -48,7 +29,8 @@ return {
     local missing = vim.tbl_filter(function(lang)
       return not vim.tbl_contains(installed, lang)
     end, ensure_installed)
-    if #missing > 0 and can_build() then
+    -- termkit 이 headless 로 점검할 때(TERMKIT_NO_AUTO_INSTALL)는 설치를 시작하지 않는다. 설치는 termkit update 가 맡는다
+    if #missing > 0 and not vim.env.TERMKIT_NO_AUTO_INSTALL and can_build() then
       ts.install(missing)
     end
 

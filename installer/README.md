@@ -3,8 +3,8 @@
 Double-click installers that set up the WezTerm + Neovim dev environment without
 cloning the repo or running scripts by hand:
 
-- **Windows** → `WezTerm-DevEnv-Setup.exe` (Inno Setup)
-- **macOS** → `WezTerm-DevEnv-<version>.dmg` (component `.pkg`)
+- **Windows** → `termkit-Setup.exe` (Inno Setup)
+- **macOS** → `termkit-<version>.dmg` (component `.pkg`)
 
 Both are built automatically by GitHub Actions and published to the repo's
 [Releases](../../releases) page. Grab the latest one for your OS and run it — no
@@ -22,7 +22,7 @@ Components are **selectable** in both installers (checkboxes):
 
 | Component  | Selectable | Default | What it does |
 |------------|:----------:|:-------:|--------------|
-| Neovim env | no (core)  | always  | Neovim ≥ 0.12, git, ripgrep, fzf, lazygit, tree-sitter CLI, node, the `nvim/` config, and `:Lazy sync` |
+| Neovim env | no (core)  | always  | Neovim ≥ 0.12, git, ripgrep, fzf, lazygit, tree-sitter CLI, node, the `nvim/` config, and `:Lazy restore` (plugins at `lazy-lock.json` versions) |
 | Nerd Font  | yes        | on      | D2CodingLigature Nerd Font |
 | WezTerm    | yes        | on      | WezTerm + `~/.wezterm.lua` |
 | Alacritty  | yes        | off     | Alacritty + its config |
@@ -46,7 +46,7 @@ The canonical list of tool IDs (winget / brew / apt) lives in
 If you're sitting in a WSL shell and don't want to run the Windows `.exe`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SejuneOh/WezTerm/main/installer/wsl/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/installer/wsl/install.sh | bash
 # pick components / a release tag:
 curl -fsSL .../installer/wsl/install.sh | bash -s -- --components core,nerd-font,wezterm,claude --ref v1.0.0
 ```
@@ -72,7 +72,7 @@ installer/
 │   └── install.sh                 # curl-able bootstrap for shells already inside WSL/Linux
 ├── windows/
 │   ├── bootstrap.ps1              # winget terminals + font + WSL Neovim setup
-│   └── installer.iss              # Inno Setup script → WezTerm-DevEnv-Setup.exe
+│   └── installer.iss              # Inno Setup script → termkit-Setup.exe
 └── macos/
     ├── bootstrap.sh               # Homebrew terminals + font + calls common
     ├── Distribution.xml           # .pkg selection screen
@@ -94,7 +94,7 @@ Releases are automated with **[release-please](https://github.com/googleapis/rel
    [Conventional Commit](https://www.conventionalcommits.org/) messages.
 3. **Merge the Release PR** → release-please creates the `vX.Y.Z` tag and the
    GitHub Release, then calls the build workflow to attach
-   `WezTerm-DevEnv-Setup.exe` and `WezTerm-DevEnv-<ver>.dmg`.
+   `termkit-Setup.exe` and `termkit-<ver>.dmg`.
 
 Version bumps follow the commit types: `fix:` → patch, `feat:` → minor,
 `feat!:` / `BREAKING CHANGE` → major. `docs:` / `chore:` / `ci:` don't cut a
@@ -154,7 +154,7 @@ bash installer/macos/build.sh --version 1.0.0 --out dist
 **Windows** (needs [Inno Setup](https://jrsoftware.org/isdl.php)):
 
 ```powershell
-iscc /DAppVersion=1.0.0 installer\windows\installer.iss   # → dist\WezTerm-DevEnv-Setup.exe
+iscc /DAppVersion=1.0.0 installer\windows\installer.iss   # → dist\termkit-Setup.exe
 ```
 
 **Linux / WSL** (no native package — run the bootstrap directly against a checkout):

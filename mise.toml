@@ -1,0 +1,20 @@
+# termkit 이 설치·고정하는 도구 버전.
+#
+# - `termkit` 은 이 파일을 ~/.config/mise/conf.d/termkit.toml 로 링크한다.
+#   그래서 이 버전들이 어느 폴더에서나 쓰이는 전역 도구가 된다 (sudo 없이 ~/.local/share/mise 에 설치).
+# - 버전을 바꾸면 커밋하고 각 기기에서 `termkit update` 를 실행한다.
+# - 백엔드를 이름에 적어 둔다 (aqua = GitHub 릴리스 바이너리를 체크섬 확인 후 받음, core = mise 내장).
+#   `mise registry <도구>` 로 고른 근거를 확인할 수 있다.
+
+[tools]
+"aqua:neovim/neovim" = "0.13.0"
+node = "24.11.1"                          # core: LSP 서버·prettier 등 npm 기반 Mason 도구용
+"aqua:BurntSushi/ripgrep" = "14.1.0"
+"aqua:junegunn/fzf" = "0.44.1"
+"aqua:jesseduffield/lazygit" = "0.61.1"
+"aqua:tree-sitter/tree-sitter" = "0.27.2" # nvim-treesitter(main) 파서 빌드용 (0.26.1+)
+"aqua:zellij-org/zellij" = "0.46.1"
+
+# 선택: C# (roslyn.nvim, netcoredbg) 을 쓰면 주석을 풀고 `termkit update`.
+# roslyn LSP 는 .NET 10 런타임이 필요하다. `termkit doctor` 가 확인한다.
+# dotnet = "10"

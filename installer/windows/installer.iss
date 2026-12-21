@@ -1,6 +1,6 @@
 ; Inno Setup script for the WezTerm + Neovim dev environment.
 ; Build:  iscc /DAppVersion=1.2.3 installer\windows\installer.iss
-; Output: dist\WezTerm-DevEnv-Setup.exe
+; Output: dist\termkit-Setup.exe
 ;
 ; Model: terminals install on Windows (winget); Neovim + CLI + Claude config
 ; install inside WSL. The selected components are forwarded to bootstrap.ps1.
@@ -8,7 +8,7 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-#define AppName "WezTerm DevEnv"
+#define AppName "termkit"
 #define RepoRoot "..\.."
 
 [Setup]
@@ -16,12 +16,12 @@ AppId={{8F3C6B2E-1D4A-4E7B-9C2F-7A6E5D4C3B21}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=SejuneOh
-DefaultDirName={localappdata}\WezTermDevEnv
+DefaultDirName={localappdata}\termkit
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir={#RepoRoot}\dist
-OutputBaseFilename=WezTerm-DevEnv-Setup
+OutputBaseFilename=termkit-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -45,8 +45,7 @@ Name: "claude";    Description: "Claude Code 설정을 WSL에 설치";        Ty
 [Files]
 ; Bundle the repo content so the install runs offline. {app} is the payload.
 Source: "{#RepoRoot}\nvim\*";      DestDir: "{app}\nvim";      Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#RepoRoot}\wezterm\*";   DestDir: "{app}\wezterm";   Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#RepoRoot}\alacritty\*"; DestDir: "{app}\alacritty"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#RepoRoot}\terminals\*"; DestDir: "{app}\terminals";  Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#RepoRoot}\claude\*";    DestDir: "{app}\claude";    Flags: recursesubdirs createallsubdirs ignoreversion; Components: claude
 Source: "{#RepoRoot}\installer\*"; DestDir: "{app}\installer"; Flags: recursesubdirs createallsubdirs ignoreversion
 

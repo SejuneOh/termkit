@@ -1,11 +1,11 @@
 #!/bin/bash
 # Component postinstall — runs the macOS bootstrap as the logged-in user.
 # Payload (repo content + installer scripts) was laid down by the core package
-# at /usr/local/share/wezterm-devenv. Each component pkg points COMPONENT at
+# at /usr/local/share/termkit. Each component pkg points COMPONENT at
 # itself; this file is templated per component by build.sh.
 set -u
 COMPONENT="core"
-PAYLOAD="/usr/local/share/wezterm-devenv"
+PAYLOAD="/usr/local/share/termkit"
 
 loggedInUser="$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || echo root)"
 if [ -z "$loggedInUser" ] || [ "$loggedInUser" = "root" ] || [ "$loggedInUser" = "loginwindow" ]; then

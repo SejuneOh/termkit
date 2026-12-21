@@ -6,7 +6,7 @@
 # environment without a GUI installer, a clone, or Claude. Mirrors what the
 # .exe/.dmg do, for the terminal-first case.
 #
-#   curl -fsSL https://raw.githubusercontent.com/SejuneOh/WezTerm/main/installer/wsl/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/installer/wsl/install.sh | bash
 #   curl -fsSL .../install.sh | bash -s -- --components core,nerd-font,wezterm,claude --ref v1.0.0
 #
 # WSL specifics it handles that the cross-platform common installer can't:
@@ -19,7 +19,7 @@
 #
 set -euo pipefail
 
-REPO="SejuneOh/WezTerm"
+REPO="SejuneOh/termkit"
 REF="main"
 COMPONENTS="core,nerd-font,wezterm"
 DRY_RUN=0
@@ -51,13 +51,15 @@ if [ -n "$SELF" ] && [ -f "$(dirname "$SELF")/../common/install-nvim-env.sh" ]; 
   info "Using local checkout: $SRC"
 else
   TMP="$(mktemp -d)"
+  # The tarball's top folder is "<repo>-<ref>/" (e.g. termkit-main/, termkit-1.0.0/),
+  # which changes with the repo name and ref. Strip it and extract into a fixed
+  # folder so nothing depends on that name.
+  SRC="$TMP/src"
   info "Downloading $REPO@$REF ..."
-  run "curl -fsSL 'https://codeload.github.com/$REPO/tar.gz/$REF' | tar xz -C '$TMP'"
-  if [ "$DRY_RUN" -eq 1 ]; then
-    SRC="$TMP/<extracted>"
-  else
-    SRC="$(find "$TMP" -maxdepth 1 -type d -name 'WezTerm-*' | head -1)"
-    [ -n "$SRC" ] || { warn "could not locate extracted repo"; exit 1; }
+  run "mkdir -p '$SRC'"
+  run "curl -fsSL 'https://codeload.github.com/$REPO/tar.gz/$REF' | tar xz --strip-components=1 -C '$SRC'"
+  if [ "$DRY_RUN" -eq 0 ] && [ ! -f "$SRC/installer/common/install-nvim-env.sh" ]; then
+    warn "could not locate extracted repo in $SRC"; exit 1
   fi
 fi
 
@@ -114,11 +116,11 @@ if is_wsl && { has wezterm || has alacritty; }; then
 
   if has wezterm; then
     winget_install "wez.wezterm"
-    place_windows_config "$SRC/wezterm/.wezterm.lua" "${USERPROFILE_WSL:+$USERPROFILE_WSL/.wezterm.lua}"
+    place_windows_config "$SRC/terminals/wezterm/.wezterm.lua" "${USERPROFILE_WSL:+$USERPROFILE_WSL/.wezterm.lua}"
   fi
   if has alacritty; then
     winget_install "Alacritty.Alacritty"
-    place_windows_config "$SRC/alacritty/windows/alacritty.toml" "${APPDATA_WSL:+$APPDATA_WSL/alacritty/alacritty.toml}"
+    place_windows_config "$SRC/terminals/alacritty/windows/alacritty.toml" "${APPDATA_WSL:+$APPDATA_WSL/alacritty/alacritty.toml}"
   fi
 elif ! is_wsl && { has wezterm || has alacritty; }; then
   warn "Not WSL: skipping GUI terminal install. On native Linux install WezTerm/Alacritty"

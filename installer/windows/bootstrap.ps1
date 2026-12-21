@@ -13,7 +13,7 @@
   components, or runnable directly. Source of truth for IDs: installer/manifest.json.
 
 .PARAMETER Payload
-  Directory holding the bundled repo content (nvim/, wezterm/, alacritty/,
+  Directory holding the bundled repo content (nvim/, terminals/,
   claude/, installer/). Inno Setup sets this to {app}.
 
 .PARAMETER Components
@@ -79,13 +79,13 @@ function Copy-Config([string]$src, [string]$dest) {
 function Install-WezTerm {
     Ensure-Winget
     Winget-Install "wez.wezterm"
-    Copy-Config (Join-Path $Payload "wezterm\.wezterm.lua") (Join-Path $env:USERPROFILE ".wezterm.lua")
+    Copy-Config (Join-Path $Payload "terminals\wezterm\.wezterm.lua") (Join-Path $env:USERPROFILE ".wezterm.lua")
 }
 
 function Install-Alacritty {
     Ensure-Winget
     Winget-Install "Alacritty.Alacritty"
-    Copy-Config (Join-Path $Payload "alacritty\windows\alacritty.toml") (Join-Path $env:APPDATA "alacritty\alacritty.toml")
+    Copy-Config (Join-Path $Payload "terminals\alacritty\windows\alacritty.toml") (Join-Path $env:APPDATA "alacritty\alacritty.toml")
 }
 
 function Install-NerdFont {
