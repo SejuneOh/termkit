@@ -4,21 +4,28 @@
 #
 # 사용법: termkit <명령> [옵션]
 #
-#   update              저장소 최신(git pull --ff-only) → 도구(mise) → 플러그인(Lazy restore) → Mason·파서, 바뀐 것 요약
-#   upgrade             (관리자) 도구·플러그인 최신 확인 → 임시 환경에서 시험 → 통과하면 mise.toml·lazy-lock.json 갱신 (커밋은 직접)
-#   doctor              도구 버전·링크·터미널 설정·폰트·.NET 등을 점검 (읽기만, 문제 있으면 종료 코드 1)
-#   status              설치 위치, 저장소 버전, 원격 대비 상태, 구성요소
-#   terminals [list]    감지된 터미널과 설정 상태
-#   terminals push [--force] [이름]   저장소 설정을 터미널에 적용 (WSL 은 Windows 쪽에 복사, 다르면 --force 필요)
+#   update [--skip-pull]              저장소 최신(git pull --ff-only) → 도구(mise) → 플러그인(Lazy restore) → Mason·파서, 바뀐 것 요약
+#                                     --skip-pull: git pull 을 건너뛰고 지금 checkout 그대로 적용
+#   upgrade [--dry-run]               (관리자) 도구·플러그인 최신 확인 → 임시 환경에서 시험 → 통과하면 mise.toml·lazy-lock.json 갱신 (커밋은 직접)
+#   doctor                            도구 버전·링크·터미널 설정·폰트·.NET 등을 점검 (읽기만, 문제 있으면 종료 코드 1)
+#   status [--offline]                설치 위치, 저장소 버전, 원격 대비 상태, 구성요소
+#                                     --offline: git fetch 를 하지 않고 로컬에 있는 원격 정보로만 비교
+#   terminals [list]                  감지된 터미널과 설정 상태
+#   terminals push [--force] [이름]    저장소 설정을 터미널에 적용 (WSL 은 Windows 쪽에 복사, 다르면 --force 필요)
 #   terminals pull [이름]             Windows 쪽 등 복사본을 저장소로 가져옴 (검토 후 커밋)
-#   uninstall           termkit 이 만든 링크·셸 설정 제거 (백업·도구·저장소는 남김)
-#   install             설치 (보통 저장소 맨 위 install.sh 가 부른다)
-#   help                이 도움말
+#   uninstall                         termkit 이 만든 링크·셸 설정 제거 (백업·도구·저장소는 남김)
+#   install                           설치 (보통 저장소 맨 위 install.sh 가 부른다)
+#   help                              이 도움말
 #
-# 공통 옵션: --dry-run (아무것도 바꾸지 않고 할 일만 출력), --with-claude (install·update: ~/.claude 연결)
+# 공통 옵션: --dry-run (아무것도 바꾸지 않고 할 일만 출력. doctor 는 원래 읽기만, status 는 --offline 과 같음)
+#           --with-claude (install·update: ~/.claude 연결)
 #
-# 저장소 위치: $TERMKIT_HOME > ~/.config/termkit/home 에 기록된 경로 > 이 스크립트가 있는 저장소
-#
+# 저장소 위치 (install.sh 의 termkit_find_home 순서, 앞의 것이 있으면 그것을 쓴다):
+#   1. $TERMKIT_HOME
+#   2. 지금 실행 중인 termkit 이 들어 있는 checkout
+#   3. ~/.config/termkit/home 에 기록된 경로 (그 폴더가 termkit checkout 일 때)
+#   4. ~/.local/share/termkit
+
 # bash 3.2(macOS 기본)에서도 돌도록 연관 배열·mapfile 등을 쓰지 않는다.
 
 set -uo pipefail
@@ -117,6 +124,10 @@ resolve_repo() {
   fi
   (cd "$r" && pwd)
 }
+
+# setup_path 가 PATH 를 바꾸기 전, 사용자 셸에서 받은 그대로의 PATH.
+# doctor 가 "셸에서 어느 도구가 먼저 잡히는지" 를 판정할 때 쓴다.
+ORIG_PATH="$PATH"
 
 # termkit 이 관리하는 도구가 먼저 잡히도록 (셸에서 mise activate 한 것과 같은 효과)
 setup_path() {
@@ -1190,7 +1201,7 @@ cmd_doctor() {
   done
   D_FAIL=0
   D_WARN=0
-  local name rel dest how state k want bin have path m
+  local name rel dest how state k want bin have path upath m
 
   step "저장소"
   d_ok "위치: $REPO ($(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null) $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null))"
@@ -1225,9 +1236,18 @@ cmd_doctor() {
         continue
         ;;
     esac
-    case "$path" in
+    # 버전은 shims 를 앞에 둔 PATH 로 확인했고, 어느 것이 먼저 잡히는지는 사용자 셸의 원래 PATH 로 본다
+    upath="$(PATH="$ORIG_PATH" command -v "$bin" 2>/dev/null)"
+    case "$upath" in
       "$MISE_DATA_DIR_EFF"/*) d_ok "$bin $have" ;;
-      *) d_warn "$bin $have 이지만 mise 가 아닌 $path 가 먼저 잡힘" ;;
+      "")
+        d_warn "$bin $have (mise) 이지만 셸 PATH 에서 $bin 을 찾지 못함"
+        d_fix "셸에 mise activate 가 적용됐는지 확인 (새 셸을 열거나 termkit update)"
+        ;;
+      *)
+        d_warn "$bin $have 이지만 셸 PATH 에서는 mise 가 아닌 $upath 가 먼저 잡힘"
+        d_fix "PATH 에서 $(dirname "$upath") 보다 mise 를 앞에 두거나 $upath 를 지움 (셸에 mise activate 확인)"
+        ;;
     esac
   done <<EOF
 $(tool_entries)
@@ -1274,7 +1294,7 @@ EOF
       d_fix "비교: diff <(sed \"s#__HOME__#\$HOME#g\" $REPO/claude/settings.json) $cs"
     fi
   fi
-  case ":$PATH:" in
+  case ":$ORIG_PATH:" in
     *":$BIN_DIR:"*) ;;
     *) d_warn "$BIN_DIR 가 PATH 에 없음 (termkit 명령을 못 찾을 수 있음)" ;;
   esac
@@ -1352,7 +1372,7 @@ EOF
     done <<EOF
 $(sed -n 's/^ *"\([^"]*\)": *{.*"commit": *"\([0-9a-f]*\)".*/\1|\2/p' "$lock")
 EOF
-    if [ "$n_missing" -eq 0 ] && [ "$n_diff" -eq 0 ]; then d_ok "플러그인 $n_ok개 모두 lazy-lock 과 같음"; else d_fix "termkit update"; fi
+    if [ "$n_missing" -eq 0 ] && [ "$n_diff" -eq 0 ]; then d_ok "플러그인 ${n_ok}개 모두 lazy-lock 과 같음"; else d_fix "termkit update"; fi
   fi
 
   # nvim 을 띄워 Mason·파서·플러그인 오류를 읽는다. 기존 파일을 바꾸지 않도록
@@ -1547,8 +1567,9 @@ EOF
   info "저장소: rm -rf $REPO (로컬 변경이 없는지 먼저 확인)"
 }
 
+# 맨 위 주석 블록(3번째 줄부터 첫 빈 줄 전까지)을 도움말로 보여 준다
 usage() {
-  sed -n '3,20p' "$SELF_REPO/bin/termkit" | sed 's/^# \{0,1\}//'
+  awk 'NR < 3 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$SELF_REPO/bin/termkit"
 }
 
 main() {
