@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/SejuneOh/termkit/compare/v0.5.0...v0.6.0) (2026-12-21)
+
+
+### Features
+
+* **doctor:** libicu 없음 점검과 설치 안내 ([aafa4db](https://github.com/SejuneOh/termkit/commit/aafa4db492ebb836fea1521d1441aed125861214))
+* **doctor:** libicu 없음 점검과 설치 안내 ([3882cd4](https://github.com/SejuneOh/termkit/commit/3882cd4097a64656beba29c9861349f8d3ef02b0)), closes [#85](https://github.com/SejuneOh/termkit/issues/85)
+
 ## [0.5.0](https://github.com/SejuneOh/termkit/compare/v0.4.0...v0.5.0) (2026-12-21)
 
 
