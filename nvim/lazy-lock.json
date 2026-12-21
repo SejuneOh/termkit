@@ -47,7 +47,7 @@
   "render-markdown.nvim": { "branch": "main", "commit": "d0eec75532054052517b493f70d9e804fb40a35c" },
   "roslyn.nvim": { "branch": "main", "commit": "13103877cd3adcc395e80740fa5de104457eb22b" },
   "schemastore.nvim": { "branch": "main", "commit": "064cb654c6b7557de0a93f0c9a19a73ec6c0c97d" },
-  "smart-splits.nvim": { "branch": "master", "commit": "6bca1b7ce2760d43e1cb0dc1d546184b4b67d373" },
+  "smart-splits.nvim": { "branch": "master", "commit": "ac11b8ed1efe7cca7bb3eae9c588163c926c6894" },
   "substitute.nvim": { "branch": "main", "commit": "0d2077398552f069abccbd964a26dd7cd26882cd" },
   "todo-comments.nvim": { "branch": "main", "commit": "31e3c38ce9b29781e4422fc0322eb0a21f4e8668" },
   "toggleterm.nvim": { "branch": "main", "commit": "50ea089fc548917cc3cc16b46a8211833b9e3c7c" },

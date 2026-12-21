@@ -4,7 +4,6 @@ local config = wezterm.config_builder()
 -- Plugins
 local workspace_switcher = wezterm.plugin.require("https://github.com/MLFlexer/smart_workspace_switcher.wezterm")
 local tabline = wezterm.plugin.require("https://github.com/michaelbrusegard/tabline.wez")
-local smart_splits = wezterm.plugin.require("https://github.com/mrjones2014/smart-splits.nvim")
 
 -- Font
 config.font = wezterm.font_with_fallback({
@@ -106,17 +105,40 @@ config.keys = {
 }
 
 -- Smart Splits (Neovim integration)
--- nvim/lua/plugins/smart-splits.lua 와 같은 키여야 WezTerm 창 ↔ nvim 분할 이동이 이어진다.
--- 플러그인 기본값(이동 Ctrl+hjkl, 크기 Alt+hjkl)은 nvim 쪽(이동 Alt+hjkl, 크기 Alt+방향키)과 달라서 직접 준다.
-smart_splits.apply_to_config(config, {
-  direction_keys = {
-    move = { "h", "j", "k", "l" },
-    resize = { "LeftArrow", "DownArrow", "UpArrow", "RightArrow" },
-  },
-  modifiers = {
-    move = "META", -- Alt+hjkl: 분할 이동
-    resize = "META", -- Alt+방향키: 분할 크기
-  },
-})
+-- nvim/lua/plugins/smart-splits.lua (v2.1.1-final 고정) 와 같은 키여야 WezTerm 창 ↔ nvim 분할 이동이 이어진다.
+--   Alt+hjkl: 분할 이동, Alt+방향키: 분할 크기
+-- 원격 플러그인(wezterm.plugin.require)은 버전을 고정할 수 없고 v3 에서 빠져서, v2 README 의 설정을 직접 적는다.
+-- nvim 은 v2 에서 IS_NVIM 사용자 변수를 올려 주고, 그 창이면 키를 nvim 으로 넘긴다.
+local function is_vim(pane)
+  return pane:get_user_vars().IS_NVIM == "true"
+end
+
+local direction_keys = {
+  h = "Left", j = "Down", k = "Up", l = "Right",
+  LeftArrow = "Left", DownArrow = "Down", UpArrow = "Up", RightArrow = "Right",
+}
+
+local function split_nav(resize_or_move, key)
+  return {
+    key = key,
+    mods = "META",
+    action = wezterm.action_callback(function(win, pane)
+      if is_vim(pane) then
+        win:perform_action({ SendKey = { key = key, mods = "META" } }, pane)
+      elseif resize_or_move == "resize" then
+        win:perform_action({ AdjustPaneSize = { direction_keys[key], 3 } }, pane)
+      else
+        win:perform_action({ ActivatePaneDirection = direction_keys[key] }, pane)
+      end
+    end),
+  }
+end
+
+for _, key in ipairs({ "h", "j", "k", "l" }) do
+  table.insert(config.keys, split_nav("move", key))
+end
+for _, key in ipairs({ "LeftArrow", "DownArrow", "UpArrow", "RightArrow" }) do
+  table.insert(config.keys, split_nav("resize", key))
+end
 
 return config
