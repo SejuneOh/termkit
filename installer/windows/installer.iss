@@ -45,8 +45,7 @@ Name: "claude";    Description: "Claude Code 설정을 WSL에 설치";        Ty
 [Files]
 ; Bundle the repo content so the install runs offline. {app} is the payload.
 Source: "{#RepoRoot}\nvim\*";      DestDir: "{app}\nvim";      Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#RepoRoot}\wezterm\*";   DestDir: "{app}\wezterm";   Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#RepoRoot}\alacritty\*"; DestDir: "{app}\alacritty"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#RepoRoot}\terminals\*"; DestDir: "{app}\terminals";  Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#RepoRoot}\claude\*";    DestDir: "{app}\claude";    Flags: recursesubdirs createallsubdirs ignoreversion; Components: claude
 Source: "{#RepoRoot}\installer\*"; DestDir: "{app}\installer"; Flags: recursesubdirs createallsubdirs ignoreversion
 

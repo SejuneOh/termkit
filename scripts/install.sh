@@ -6,7 +6,7 @@
 #   - Verifies prerequisites (nvim >= 0.12, git, ripgrep, node, wezterm).
 #   - Warns about optional tools (dotnet for C# LSP, lazygit for git UI).
 #   - Backs up any existing configs to *.backup-TIMESTAMP.
-#   - Symlinks wezterm/.wezterm.lua → ~/.wezterm.lua
+#   - Symlinks terminals/wezterm/.wezterm.lua → ~/.wezterm.lua
 #   - Symlinks nvim/ → ~/.config/nvim
 #   - Runs nvim --headless to bootstrap lazy.nvim plugins.
 #
@@ -137,7 +137,7 @@ do_install() {
   check_cmd_optional lazygit "Lazygit keybinding (<leader>gg) will not work. Install: https://github.com/jesseduffield/lazygit#installation"
 
   info "Linking WezTerm config..."
-  link_config "$REPO_DIR/wezterm/.wezterm.lua" "$HOME/.config/wezterm/wezterm.lua"
+  link_config "$REPO_DIR/terminals/wezterm/.wezterm.lua" "$HOME/.config/wezterm/wezterm.lua"
 
   info "Linking Neovim config..."
   link_config "$REPO_DIR/nvim" "$HOME/.config/nvim"
