@@ -193,6 +193,35 @@ has_python_venv() {
   command -v python3 >/dev/null 2>&1 && python3 -c 'import venv, ensurepip' >/dev/null 2>&1
 }
 
+# .NET 으로 만든 Mason 도구(marksman, roslyn)는 Linux 에서 libicu 가 없으면 시작하자마자 죽는다 (#85).
+# macOS 는 시스템에 있고, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 이면 libicu 없이 돈다.
+has_icu() {
+  [ "$PLATFORM" = "macos" ] && return 0
+  case "${DOTNET_SYSTEM_GLOBALIZATION_INVARIANT:-}" in 1 | true) return 0 ;; esac
+  local ldc
+  for ldc in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
+    if command -v "$ldc" >/dev/null 2>&1; then
+      "$ldc" -p 2>/dev/null | grep -q 'libicuuc\.so' && return 0
+      break
+    fi
+  done
+  # ldconfig 캐시가 없거나 못 읽는 환경 대비: 흔한 라이브러리 폴더를 직접 본다
+  ls /usr/lib/libicuuc.so* /usr/lib64/libicuuc.so* /usr/lib/*-linux-gnu/libicuuc.so* /lib/*-linux-gnu/libicuuc.so* >/dev/null 2>&1
+}
+
+# 배포판마다 libicu 패키지 이름이 달라서(Ubuntu 24.04 libicu74, 22.04 libicu70) apt 는 실제 이름을 찾아 쓴다
+icu_pkg() {
+  local n=""
+  if [ "$PLATFORM" != "macos" ] && command -v apt-cache >/dev/null 2>&1; then
+    n="$(apt-cache pkgnames libicu 2>/dev/null | grep -E '^libicu[0-9]+$' | sort -V | tail -n 1)"
+  fi
+  if [ -n "$n" ]; then echo "$n"
+  elif command -v dnf >/dev/null 2>&1; then echo "libicu"
+  elif command -v pacman >/dev/null 2>&1; then echo "icu"
+  else echo "libicu74"
+  fi
+}
+
 # ---------------------------------------------------------------------------
 # 구성요소 (claude 는 선택)
 # ---------------------------------------------------------------------------
@@ -547,6 +576,7 @@ prereq_hints() {
   has_cc || warn "C 컴파일러 없음 → treesitter 파서를 빌드하지 못함. 설치: $(pkg_hint cc)"
   command -v unzip >/dev/null 2>&1 || warn "unzip 없음 → zip 으로 배포되는 Mason 도구(stylua 등)를 받지 못함. 설치: $(pkg_hint unzip)"
   has_python_venv || warn "python3 venv 없음 → Mason Python 도구(black·isort·pylint)를 받지 못함. 설치: $(pkg_hint python3-venv)"
+  has_icu || warn "libicu 없음 → marksman·roslyn(.NET) LSP 가 시작하자마자 죽음. 설치: $(pkg_hint "$(icu_pkg)")"
 }
 
 # ---------------------------------------------------------------------------
@@ -1340,6 +1370,7 @@ EOF
   if has_cc; then d_ok "C 컴파일러 있음"; else no_cc=1; d_warn "C 컴파일러 없음 (treesitter 파서 빌드)"; d_fix "$(pkg_hint cc)"; fi
   if command -v unzip >/dev/null 2>&1; then d_ok "unzip 있음"; else no_unzip=1; d_warn "unzip 없음 (Mason zip 패키지)"; d_fix "$(pkg_hint unzip)"; fi
   if has_python_venv; then d_ok "python3 venv 있음"; else no_venv=1; d_warn "python3 venv 없음 (Mason Python 도구)"; d_fix "$(pkg_hint python3-venv)"; fi
+  if has_icu; then d_ok "libicu 있음 (.NET LSP: marksman·roslyn)"; else d_warn "libicu 없음 (marksman·roslyn 이 'Couldn't find a valid ICU package' 로 죽음)"; d_fix "$(pkg_hint "$(icu_pkg)")  또는 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1"; fi
   if command -v dotnet >/dev/null 2>&1; then
     if grep -q '^Microsoft.NETCore.App 10\.' <<<"$(dotnet --list-runtimes 2>/dev/null)"; then
       d_ok ".NET 10 런타임 있음 (C#/roslyn)"
