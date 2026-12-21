@@ -3,7 +3,7 @@
 # Install script for WezTerm + Neovim dotfiles.
 #
 # Behavior:
-#   - Verifies prerequisites (nvim >= 0.10, git, ripgrep, node, wezterm).
+#   - Verifies prerequisites (nvim >= 0.12, git, ripgrep, node, wezterm).
 #   - Warns about optional tools (dotnet for C# LSP, lazygit for git UI).
 #   - Backs up any existing configs to *.backup-TIMESTAMP.
 #   - Symlinks wezterm/.wezterm.lua → ~/.wezterm.lua
@@ -75,7 +75,7 @@ check_cmd_optional() {
 
 check_nvim_version() {
   if ! command -v nvim >/dev/null 2>&1; then
-    error "Neovim is not installed. Required: >= 0.10"
+    error "Neovim is not installed. Required: >= 0.12"
     return 1
   fi
   local version
@@ -84,9 +84,9 @@ check_nvim_version() {
 
   local major minor
   IFS='.' read -r major minor _ <<< "$version"
-  # Reject only 0.x with x < 10. Any 1.0+ passes.
-  if (( major == 0 && minor < 10 )); then
-    error "Neovim version $version is too old. Please install 0.10 or newer."
+  # Reject only 0.x with x < 12. Any 1.0+ passes.
+  if (( major == 0 && minor < 12 )); then
+    error "Neovim version $version is too old. Please install 0.12 or newer."
     return 1
   fi
 }
@@ -130,7 +130,7 @@ do_install() {
   check_cmd git      || exit 1
 
   info "Checking optional prerequisites..."
-  check_cmd_optional rg      "Telescope live grep will not work. Install: sudo apt install ripgrep"
+  check_cmd_optional rg      "fzf-lua live grep will not work. Install: sudo apt install ripgrep"
   check_cmd_optional node    "LSP servers may fail to install. Install via nvm (see README)."
   check_cmd_optional wezterm "OK if you launch WezTerm from a GUI (Windows/macOS)."
   check_cmd_optional dotnet  "C# LSP (omnisharp) and formatter (csharpier) will not work. Install: sudo apt install dotnet-sdk-8.0"
@@ -144,10 +144,10 @@ do_install() {
 
   info "Bootstrapping Neovim plugins (this may take a minute)..."
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    plan "nvim --headless '+Lazy! sync' +qa"
+    plan "nvim --headless '+Lazy! restore' +qa"
   else
-    nvim --headless "+Lazy! sync" +qa 2>&1 | tail -5 \
-      || warn "Lazy sync returned non-zero; inspect with :Lazy inside Neovim."
+    nvim --headless "+Lazy! restore" +qa 2>&1 | tail -5 \
+      || warn "Lazy restore returned non-zero; inspect with :Lazy inside Neovim."
   fi
 
   info "Done. Launch Neovim with 'nvim' to verify."

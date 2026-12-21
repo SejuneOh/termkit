@@ -1,7 +1,7 @@
-# WezTerm + Neovim Dev Environment
+# termkit
 
-A complete terminal-driven development environment built around **WezTerm** (or
-**Alacritty**) and **Neovim**, with optional **Claude Code** integration. One
+**termkit** is a terminal-driven development environment built around **WezTerm**
+(or **Alacritty**) and **Neovim**, with optional **Claude Code** integration. One
 repo, three install paths, the same end state on every machine.
 
 > Tested on **WSL2 (Ubuntu)**, **macOS**, and plain Linux. Windows is supported
@@ -13,8 +13,9 @@ repo, three install paths, the same end state on every machine.
 
 - Two terminals to choose from: **WezTerm** (default, with tabs / panes /
   workspaces) or **Alacritty** (minimal, pair with zellij/tmux for splits).
-- **Neovim 0.12+** with a curated ~40-plugin stack: LSP, Treesitter, Telescope,
-  nvim-cmp, lazygit, DAP, dadbod, Roslyn (.NET), and more.
+- **Neovim 0.12+** with a curated ~40-plugin stack: LSP, Treesitter, fzf-lua,
+  blink.cmp, lazygit, DAP, dadbod, Roslyn (.NET), claudecode.nvim, and more.
+  Plugin versions are pinned in `nvim/lazy-lock.json`.
 - Three ways to install: a **native `.exe` / `.dmg`** double-click installer, a
   **`curl … | bash`** one-liner for WSL/Linux, or the **dotfiles symlink** flow
   for hacking on the configs themselves.
@@ -60,8 +61,8 @@ directory, `nvim/` config in `~/.config/nvim`, plugins synced, and (optionally)
 Double-click installers built automatically by GitHub Actions and published to
 the repo's [Releases](../../releases) page:
 
-- **Windows** → `WezTerm-DevEnv-Setup.exe` (Inno Setup)
-- **macOS** → `WezTerm-DevEnv-<version>.dmg` (component `.pkg`)
+- **Windows** → `termkit-Setup.exe` (Inno Setup)
+- **macOS** → `termkit-<version>.dmg` (component `.pkg`)
 
 Each release bundles the configs as a snapshot, so the artifact is fully
 self-contained — no `git clone`, no `curl`, no Claude needed. Both installers
@@ -69,7 +70,7 @@ have **selectable components**:
 
 | Component  | Selectable | Default | What it does |
 |------------|:----------:|:-------:|--------------|
-| Neovim env | no (core)  | always  | Neovim ≥ 0.12, git, ripgrep, fzf, lazygit, tree-sitter CLI, node, the `nvim/` config, and `:Lazy sync` |
+| Neovim env | no (core)  | always  | Neovim ≥ 0.12, git, ripgrep, fzf, lazygit, tree-sitter CLI, node, the `nvim/` config, and `:Lazy restore` (plugins at `lazy-lock.json` versions) |
 | Nerd Font  | yes        | on      | D2CodingLigature Nerd Font |
 | WezTerm    | yes        | on      | WezTerm + `~/.wezterm.lua` |
 | Alacritty  | yes        | off     | Alacritty + its OS-specific config |
@@ -93,7 +94,7 @@ for signing guidance.
 Already sitting in a WSL or Linux shell? Skip the GUI installer:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SejuneOh/WezTerm/main/installer/wsl/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SejuneOh/termkit/main/installer/wsl/install.sh | bash
 ```
 
 Pick components or pin a version:
@@ -155,8 +156,8 @@ brew install neovim ripgrep node fzf lazygit wezterm
 ### Clone and install
 
 ```bash
-git clone git@github.com:SejuneOh/WezTerm.git ~/dev/project/WezTerm
-cd ~/dev/project/WezTerm
+git clone git@github.com:SejuneOh/termkit.git ~/dev/project/termkit
+cd ~/dev/project/termkit
 bash scripts/install.sh                  # normal install
 bash scripts/install.sh --dry-run        # preview what would change
 bash scripts/install.sh --uninstall      # remove symlinks (keeps backups)
@@ -166,7 +167,7 @@ bash scripts/install.sh --uninstall      # remove symlinks (keeps backups)
 1. Verify prerequisites (Neovim ≥ 0.12, git, ripgrep, node, wezterm; warns about optional dotnet, lazygit).
 2. Back up any existing configs as `*.backup-<timestamp>`.
 3. Symlink `wezterm/.wezterm.lua` → `~/.config/wezterm/wezterm.lua` and `nvim/` → `~/.config/nvim/`.
-4. Run `nvim --headless +Lazy! sync` to bootstrap plugins.
+4. Run `nvim --headless "+Lazy! restore" +qa` to install plugins at the versions pinned in `nvim/lazy-lock.json`.
 
 ### (Optional) Symlink the Claude Code config too
 
@@ -200,8 +201,8 @@ export CLAUDE_PR_OUTPUT_DIR="/path/to/PR/output/dir"       # pr-draft skill
 | Neovim | 0.12+ | Editor |
 | Git | any | Plugin installation |
 | Node.js | 18+ | LSP servers |
-| ripgrep | any | Telescope live grep |
-| fzf | any | Workspace switcher / fuzzy find |
+| ripgrep | any | fzf-lua live grep / file search |
+| fzf | any | fzf-lua picker backend, workspace switcher |
 | lazygit | any (optional) | `<leader>gg` git UI |
 | tree-sitter CLI | 0.26.1+ (not npm) | Builds Treesitter parsers (nvim-treesitter `main`) |
 | .NET 10 runtime | optional | Only if you write C# — Roslyn LSP requires it (see [Neovim § C#](#c-roslyn--net-10)) |
@@ -271,15 +272,16 @@ live in `nvim/lsp/`.
 **UI & navigation**
 - `onedark.nvim` — color scheme (`warm` style, background lightened to a gray `#2f3033`)
 - `nvim-tree.lua` — file explorer
-- `telescope.nvim` + `telescope-fzf-native` — fuzzy finder
+- `fzf-lua` — fuzzy finder (files, grep, buffers, help) and the `vim.ui.select` picker
 - `which-key.nvim` — keybinding discovery popup
 - `alpha-nvim` — startup dashboard
 - `bufferline.nvim` — top tab bar
 - `lualine.nvim` — statusline
-- `dressing.nvim`, `noice.nvim` — improved UI for input/select/messages
+- `noice.nvim` (+ `nui.nvim`, `nvim-notify`) — improved UI for cmdline/messages/notifications
 - `aerial.nvim` — symbol outline
 - `flash.nvim` — fast in-buffer jumps
 - `harpoon` — pinned-file quick-switch
+- `smart-splits.nvim` — split navigation/resizing shared with WezTerm panes
 
 **Sessions & windows**
 - `auto-session` — per-directory session save/restore
@@ -290,7 +292,7 @@ live in `nvim/lsp/`.
 - `nvim-treesitter` (+ `treesitter-context`) — syntax highlighting, indent, sticky context
 - `indent-blankline.nvim` — indent guides
 - `nvim-autopairs` — auto-close brackets/quotes
-- `Comment.nvim` — toggle comments (`gcc`)
+- Comments use Neovim's built-in `gc` / `gcc` (no plugin)
 - `todo-comments.nvim` — highlight TODO/FIXME/NOTE
 - `nvim-surround` — surround text with brackets/quotes
 - `substitute.nvim` — register-based substitution
@@ -300,10 +302,8 @@ live in `nvim/lsp/`.
 - `render-markdown.nvim` — inline markdown rendering
 
 **Autocomplete & snippets**
-- `nvim-cmp` — completion engine
-- `cmp-nvim-lsp`, `cmp-buffer`, `cmp-path`, `cmp_luasnip` — sources
+- `blink.cmp` — completion engine (sources: LSP, path, snippets, buffer; `vim-dadbod-completion` in SQL buffers)
 - `LuaSnip`, `friendly-snippets` — snippet engine + collection
-- `lspkind.nvim` — completion menu icons
 
 **LSP**
 - `mason.nvim`, `mason-lspconfig`, `mason-tool-installer` — installers
@@ -321,6 +321,10 @@ live in `nvim/lsp/`.
 **Git**
 - `gitsigns.nvim` — inline git signs and hunk actions
 - `lazygit.nvim` — launch lazygit CLI in Neovim (`<leader>gg`)
+- `octo.nvim` — GitHub issues and PRs inside Neovim
+
+**Claude Code**
+- `claudecode.nvim` — connects the Claude Code CLI to Neovim like an IDE
 
 **Debugging**
 - `nvim-dap` + UI — debugger frontend
@@ -341,7 +345,7 @@ live in `nvim/lsp/`.
 > `Microsoft.NETCore.App` 10.0. With only .NET 8 present, the server crashes
 > on startup (`exit code 150`, "You must install or update .NET to run this
 > application") and **no C# completion / hover / go-to-definition will work**
-> — even though `nvim-cmp` and the plugin itself load fine.
+> — even though `blink.cmp` and the plugin itself load fine.
 >
 > **Fix:** install the .NET 10 runtime (the SDK also works). On macOS the
 > official arm64 `dotnet-runtime-*-osx-arm64.pkg` installs to
@@ -430,7 +434,7 @@ config that mirrors `~/.claude/`. Install via [Path 1](#path-1--native-installer
 |------|--------|
 | `\ee` | Toggle file explorer |
 | `\ef` | Open explorer at current file |
-| `\ff` | Find files (Telescope) |
+| `\ff` | Find files (fzf-lua) |
 | `\fr` | Recent files |
 | `\fs` | Live grep (search project) |
 | `\fb` | Open buffers |
@@ -501,8 +505,8 @@ config that mirrors `~/.claude/`. Install via [Path 1](#path-1--native-installer
 │   └── windows/alacritty.toml — Windows host, launches WSL Ubuntu zsh
 ├── nvim/
 │   ├── init.lua               — bootstraps lazy.nvim
-│   ├── lazy-lock.json         — plugin lockfile
-│   ├── colors/                — custom color schemes
+│   ├── lazy-lock.json         — plugin lockfile (installers restore these versions)
+│   ├── ftplugin/              — per-filetype settings
 │   ├── lsp/                   — per-server vim.lsp.config definitions
 │   └── lua/
 │       ├── config/            — options.lua, keymaps.lua

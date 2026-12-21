@@ -3,7 +3,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
-      "package-name": "wezterm-devenv",
+      "package-name": "termkit",
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false
     }
