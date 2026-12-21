@@ -818,7 +818,7 @@ cmd_update() {
           ok "저장소 최신"
         fi
       else
-        warn "git pull --ff-only 실패 (로컬 변경·갈라진 이력). 지금 checkout 그대로 진행"
+        warn "git pull --ff-only 실패 (원격에 닿지 않음, 또는 로컬 변경·갈라진 이력). 지금 checkout 그대로 진행"
         fails=$((fails + 1))
       fi
     fi
