@@ -29,9 +29,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_BODY: >-
             Auto-opened: dev has commits to promote to the stable main channel.
-            Merge this to update main, then push a v* tag on main to build and
-            publish the .exe / .dmg to a Release. (Merging here does NOT itself
-            trigger a release — only a v* tag does.)
+            Merge this to update main. Releases are cut by merging the
+            release-please Release PR on main (Merging here does NOT itself
+            create a release.)
         run: |
           set -euo pipefail
           ahead="$(git rev-list --count origin/main..origin/dev)"

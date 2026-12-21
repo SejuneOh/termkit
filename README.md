@@ -39,7 +39,6 @@ Targets: **WSL2 (Ubuntu)**, **Linux**, **macOS**. Everything goes into your home
 - [Neovim](#neovim)
 - [Keybindings](#keybindings)
 - [Claude Code config (optional)](#claude-code-config-optional)
-- [Legacy install paths](#legacy-install-paths)
 - [License](#license)
 
 ---
@@ -94,7 +93,8 @@ and finishes with `termkit doctor`.
 
 **3. Open a new shell** (or `exec $SHELL -l`) so the shell picks up mise and `~/.local/bin`. Then run `nvim`.
 
-**Windows (WSL).** Install WSL Ubuntu first, then run the one-liner inside WSL.
+**Windows (WSL).** There is no native Windows installer. Install WSL Ubuntu first
+(`wsl --install -d Ubuntu` in PowerShell, then reboot and open Ubuntu), then run the one-liner inside WSL.
 The terminal app and the Nerd Font live on the **Windows** side: install WezTerm or Alacritty and a
 Nerd Font on Windows yourself. termkit finds them and copies the matching config to the Windows side
 (see [Terminal configs](#terminal-configs)).
@@ -388,8 +388,7 @@ non-root user for trying the installer (see the comments in the file).
 ├── claude/                 optional Claude Code config (~/.claude)
 ├── docs/                   keymaps, database, troubleshooting, roadmap
 ├── test/docker/            install test image
-├── SETUP.json              machine-readable summary for AI assistants
-└── installer/, scripts/    legacy install paths (removed in P3, #69)
+└── SETUP.json              machine-readable summary for AI assistants
 ```
 
 ---
@@ -489,19 +488,6 @@ template. `skills/project-launcher/projects.json` is created from the `.example`
 Per-machine variables, only if you use the matching skill:
 `CLAUDE_OBSIDIAN_VAULT` (obsidian skill, session-start hook), `CLAUDE_PR_TEMPLATE_PATH` and
 `CLAUDE_PR_OUTPUT_DIR` (pr-draft skill).
-
----
-
-## Legacy install paths
-
-> **Deprecated. To be removed in P3 (#69).** Use [Quick start](#quick-start) instead.
-
-- `installer/`: native installers (`termkit-Setup.exe`, `.dmg`) built by `.github/workflows/release-installers.yml`,
-  and the old one-liner `installer/wsl/install.sh` (`--components`, `--ref`). See [`installer/README.md`](./installer/README.md).
-- `scripts/install.sh` (symlink nvim and WezTerm config; `--dry-run`, `--uninstall`) and
-  `scripts/install-claude.sh` (link `claude/` into `~/.claude`).
-
-These do not use `mise.toml`, do not write `~/.config/termkit/home`, and are not checked by `termkit doctor`.
 
 ---
 
