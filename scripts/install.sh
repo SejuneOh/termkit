@@ -144,10 +144,10 @@ do_install() {
 
   info "Bootstrapping Neovim plugins (this may take a minute)..."
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    plan "nvim --headless '+Lazy! sync' +qa"
+    plan "nvim --headless '+Lazy! restore' +qa"
   else
-    nvim --headless "+Lazy! sync" +qa 2>&1 | tail -5 \
-      || warn "Lazy sync returned non-zero; inspect with :Lazy inside Neovim."
+    nvim --headless "+Lazy! restore" +qa 2>&1 | tail -5 \
+      || warn "Lazy restore returned non-zero; inspect with :Lazy inside Neovim."
   fi
 
   info "Done. Launch Neovim with 'nvim' to verify."

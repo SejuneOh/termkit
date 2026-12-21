@@ -51,13 +51,15 @@ if [ -n "$SELF" ] && [ -f "$(dirname "$SELF")/../common/install-nvim-env.sh" ]; 
   info "Using local checkout: $SRC"
 else
   TMP="$(mktemp -d)"
+  # The tarball's top folder is "<repo>-<ref>/" (e.g. termkit-main/, termkit-1.0.0/),
+  # which changes with the repo name and ref. Strip it and extract into a fixed
+  # folder so nothing depends on that name.
+  SRC="$TMP/src"
   info "Downloading $REPO@$REF ..."
-  run "curl -fsSL 'https://codeload.github.com/$REPO/tar.gz/$REF' | tar xz -C '$TMP'"
-  if [ "$DRY_RUN" -eq 1 ]; then
-    SRC="$TMP/<extracted>"
-  else
-    SRC="$(find "$TMP" -maxdepth 1 -type d -name 'WezTerm-*' | head -1)"
-    [ -n "$SRC" ] || { warn "could not locate extracted repo"; exit 1; }
+  run "mkdir -p '$SRC'"
+  run "curl -fsSL 'https://codeload.github.com/$REPO/tar.gz/$REF' | tar xz --strip-components=1 -C '$SRC'"
+  if [ "$DRY_RUN" -eq 0 ] && [ ! -f "$SRC/installer/common/install-nvim-env.sh" ]; then
+    warn "could not locate extracted repo in $SRC"; exit 1
   fi
 fi
 

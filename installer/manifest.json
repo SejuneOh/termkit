@@ -32,7 +32,7 @@
           "windows": "%LOCALAPPDATA%/nvim"
         }
       },
-      "post_install": "nvim --headless \"+Lazy! sync\" +qa"
+      "post_install": "nvim --headless \"+Lazy! restore\" +qa"
     },
     "nerd-font": {
       "selectable": true,
