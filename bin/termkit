@@ -6,6 +6,7 @@
 #
 #   update [--skip-pull]              저장소 최신(git pull --ff-only) → 도구(mise) → 플러그인(Lazy restore) → Mason·파서, 바뀐 것 요약
 #                                     --skip-pull: git pull 을 건너뛰고 지금 checkout 그대로 적용
+#   upgrade [--dry-run]               (관리자) 도구·플러그인 최신 확인 → 임시 환경에서 시험 → 통과하면 mise.toml·lazy-lock.json 갱신 (커밋은 직접)
 #   doctor                            도구 버전·링크·터미널 설정·폰트·.NET 등을 점검 (읽기만, 문제 있으면 종료 코드 1)
 #   status [--offline]                설치 위치, 저장소 버전, 원격 대비 상태, 구성요소
 #                                     --offline: git fetch 를 하지 않고 로컬에 있는 원격 정보로만 비교
@@ -422,7 +423,7 @@ mise_install() {
   ok "mise 도구 설치 완료"
 }
 
-# mise.toml 의 [tools] 에서 "키|버전"
+# mise.toml 의 [tools] 에서 "키|버전" ($1 = 다른 mise.toml, 기본은 저장소 것)
 tool_entries() {
   awk '
     /^\[/ { intools = ($0 ~ /^\[tools\]/); next }
@@ -432,7 +433,7 @@ tool_entries() {
       k=substr(line,1,n-1); v=substr(line,n+1)
       gsub(/[[:space:]"]/, "", k); gsub(/[[:space:]"]/, "", v)
       print k "|" v
-    }' "$REPO/mise.toml"
+    }' "${1:-$REPO/mise.toml}"
 }
 tool_keys() { tool_entries | cut -d'|' -f1; }
 
@@ -912,6 +913,248 @@ cmd_update() {
 }
 
 # ---------------------------------------------------------------------------
+# 명령: upgrade (관리자용: 고정 버전 올리기)
+# ---------------------------------------------------------------------------
+# 도구(mise.toml)·플러그인(nvim/lazy-lock.json)의 최신 버전을 찾아 임시 환경에서 시험하고,
+# 통과하면 저장소의 두 파일만 고쳐 둔다. 커밋은 사람이 git diff 를 본 뒤에 한다.
+#   - nvim: 임시 XDG_CONFIG/DATA/STATE/CACHE_HOME 에 nvim 설정 복사본을 두고 Lazy! update.
+#           지금 쓰는 플러그인 폴더($NVIM_DATA/lazy)는 복사만 해 와서(받는 시간 절약) 건드리지 않는다.
+#   - 도구: 시험 중에는 임시 MISE_CONFIG_DIR 에 후보 mise.toml 을 둬서 전역 버전을 바꾸지 않는다.
+#           새 버전은 mise 데이터 폴더에 추가로 설치된다 (기존 버전은 남음, 정리는 mise prune).
+#   - 저장소 파일은 모든 시험이 통과한 뒤에만 쓴다. 실패하면 원래 파일 그대로다.
+
+# mise latest 에 줄 질의. node 는 LTS 줄만 따라간다 (Current 판을 피함)
+upgrade_query() {
+  case "$1" in
+    node | core:node) echo "$1@lts" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# lazy-lock.json → "플러그인|커밋"
+lock_entries() {
+  sed -n 's/^ *"\([^"]*\)": *{.*"commit": *"\([0-9a-f]*\)".*/\1|\2/p' "$1"
+}
+
+# mise.toml 의 [tools] 에서 키가 같은 줄의 버전 문자열만 바꾼다 (주석·순서 유지)
+# $1 = mise.toml, $2 = "키|새 버전" 목록 파일
+rewrite_mise_toml() {
+  awk 'NR == FNR { n = index($0, "|"); nv[substr($0, 1, n - 1)] = substr($0, n + 1); next }
+    /^\[/ { intools = ($0 ~ /^\[tools\]/) }
+    intools && /^[[:space:]]*[^#[:space:]]/ {
+      n = index($0, "=")
+      if (n > 0) {
+        k = substr($0, 1, n - 1); gsub(/[[:space:]"]/, "", k)
+        if (k in nv) { rest = substr($0, n + 1); sub(/"[^"]*"/, "\"" nv[k] "\"", rest); $0 = substr($0, 1, n) rest }
+      }
+    }
+    { print }' "$2" "$1"
+}
+
+cmd_upgrade() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) DRY_RUN=1 ;;
+      *) err "알 수 없는 옵션: $1"; return 2 ;;
+    esac
+    shift
+  done
+  [ "$DRY_RUN" -eq 1 ] && info "DRY-RUN: 최신 버전 확인과 임시 폴더 시험만 하고 저장소 파일·도구는 바꾸지 않습니다."
+  local m toml="$REPO/mise.toml" lock="$REPO/nvim/lazy-lock.json"
+  m="$(mise_bin)"
+  [ -n "$m" ] || { err "mise 가 없음 (termkit update 로 먼저 설치)"; return 1; }
+  if ! git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1; then
+    err "$REPO 가 git 저장소가 아님 (upgrade 는 결과를 커밋할 checkout 에서 실행)"
+    return 1
+  fi
+  if ! git -C "$REPO" diff --quiet HEAD -- mise.toml nvim/lazy-lock.json; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+      warn "mise.toml·nvim/lazy-lock.json 에 커밋하지 않은 변경이 있음 (실제 실행 전에 커밋하거나 되돌리세요)"
+    else
+      err "mise.toml·nvim/lazy-lock.json 에 커밋하지 않은 변경이 있음. 커밋하거나 되돌린 뒤 다시 실행하세요."
+      return 1
+    fi
+  fi
+
+  local sb
+  sb="$(mktemp -d "${TMPDIR:-/tmp}/termkit-upgrade.XXXXXX")" || { err "임시 폴더를 만들지 못함"; return 1; }
+  # shellcheck disable=SC2064 # sb 는 지금 값으로 고정
+  trap "rm -rf '$sb'" EXIT
+  mkdir -p "$sb/mise/conf.d" "$sb/config" "$sb/data/nvim/lazy" "$sb/state" "$sb/cache"
+
+  # 1. 도구
+  step "도구 최신 버전 (mise latest)"
+  local k v q new n_tool=0 changes="$sb/tool-changes"
+  : >"$changes"
+  while IFS='|' read -r k v; do
+    [ -n "$k" ] || continue
+    q="$(upgrade_query "$k")"
+    new="$(cd "$sb" && "$m" latest "$q" 2>/dev/null | tail -1)"
+    case "$new" in
+      [0-9]*) ;;
+      *) warn "$(tool_bin "$k"): 최신 버전을 알 수 없음 (mise latest $q), 그대로 $v"; continue ;;
+    esac
+    if [ "$new" = "$v" ]; then
+      ok "$(tool_bin "$k") $v (최신)"
+    else
+      info "$(tool_bin "$k") $v → $new   ($k)"
+      echo "$k|$new" >>"$changes"
+      n_tool=$((n_tool + 1))
+    fi
+  done <<EOF
+$(tool_entries)
+EOF
+  rewrite_mise_toml "$toml" "$changes" >"$sb/mise/conf.d/termkit.toml"
+
+  local trial_path="$PATH" fails=0
+  if [ "$DRY_RUN" -eq 1 ]; then
+    [ "$n_tool" -eq 0 ] || plan "mise install (후보 버전, 시험용)"
+  elif [ "$n_tool" -gt 0 ]; then
+    info "후보 버전 설치 ($MISE_DATA_DIR_EFF 에 추가, 전역 설정은 그대로)"
+    if ! (cd "$sb" && MISE_CONFIG_DIR="$sb/mise" MISE_YES=1 "$m" install) >"$sb/mise.log" 2>&1; then
+      tail -20 "$sb/mise.log" | sed 's/^/    /'
+      err "후보 버전 설치 실패"
+      fails=$((fails + 1))
+    fi
+  fi
+  if [ "$DRY_RUN" -eq 0 ]; then
+    # 시험은 후보 도구가 먼저 잡히는 PATH 로 한다
+    trial_path="$(cd "$sb" && MISE_CONFIG_DIR="$sb/mise" bash -c 'eval "$("$0" env -s bash)" && printf %s "$PATH"' "$m" 2>/dev/null)" ||
+      trial_path=""
+    if [ -z "$trial_path" ]; then
+      err "후보 도구의 PATH 를 얻지 못함 (mise env)"
+      trial_path="$PATH"
+      fails=$((fails + 1))
+    fi
+  fi
+
+  # 2. 플러그인 (임시 nvim 환경)
+  step "플러그인 최신 (임시 nvim 환경에서 Lazy! update)"
+  cp -R "$REPO/nvim" "$sb/config/nvim"
+  local p c n_seed=0
+  while IFS='|' read -r p c; do
+    [ -n "$p" ] && [ -d "$NVIM_DATA/lazy/$p/.git" ] || continue
+    cp -R "$NVIM_DATA/lazy/$p" "$sb/data/nvim/lazy/$p" 2>/dev/null && n_seed=$((n_seed + 1))
+  done <<EOF
+$(lock_entries "$lock")
+EOF
+  info "임시 폴더 $sb (지금 플러그인 ${n_seed}개를 복사해 시작, 나머지는 새로 받음. 1~3분)"
+  # 임시 nvim 환경으로 명령 실행
+  in_sandbox() {
+    (cd "$sb" && PATH="$trial_path" XDG_CONFIG_HOME="$sb/config" XDG_DATA_HOME="$sb/data" \
+      XDG_STATE_HOME="$sb/state" XDG_CACHE_HOME="$sb/cache" TERMKIT_NO_AUTO_INSTALL=1 "$@")
+  }
+  in_sandbox nvim --headless "+Lazy! update" +qa >"$sb/lazy.log" 2>&1
+  local lrc=$? new_lock="$sb/config/nvim/lazy-lock.json" n_plug=0 kind old cnt lerr
+  # 색 코드를 지우고, 커밋 메시지를 보여 주는 "[플러그인] log | …" 줄은 빼고 오류를 찾는다
+  lerr="$(sed "s/$(printf '\033')\\[[0-9;]*m//g" "$sb/lazy.log" | grep -vE '^\[[^]]*\] +log +\|' | grep -iE 'error|failed' | head -10)"
+  if [ "$lrc" -ne 0 ] || [ -n "$lerr" ]; then
+    err "Lazy! update 오류 (종료 코드 $lrc):"
+    printf '%s\n' "${lerr:-$(tail -10 "$sb/lazy.log")}" | sed 's/^/    /'
+    fails=$((fails + 1))
+  fi
+  while IFS='|' read -r kind p old new; do
+    [ -n "$kind" ] || continue
+    n_plug=$((n_plug + 1))
+    case "$kind" in
+      '+') info "새 플러그인 $p ${old:0:7}" ;;
+      '-') info "빠진 플러그인 $p (${old:0:7})" ;;
+      '~')
+        cnt="$(git -C "$sb/data/nvim/lazy/$p" rev-list --count "$old..$new" 2>/dev/null)"
+        info "$p ${old:0:7} → ${new:0:7}${cnt:+ ($cnt 커밋)}"
+        ;;
+    esac
+  done <<EOF
+$(lock_entries "$new_lock" 2>/dev/null | awk -F'|' 'NR == FNR { o[$1] = $2; next }
+  { s[$1] = 1; if (!($1 in o)) print "+|" $1 "|" $2; else if (o[$1] != $2) print "~|" $1 "|" o[$1] "|" $2 }
+  END { for (k in o) if (!(k in s)) print "-|" k "|" o[k] }' <(lock_entries "$lock") -)
+EOF
+  [ "$n_plug" -gt 0 ] || ok "플러그인 모두 최신 (lazy-lock.json 그대로)"
+
+  # 3. 시험: 후보 도구 버전 + 새 플러그인으로 nvim 로드 (doctor 의 도구·nvim 점검과 같은 기준)
+  step "시험 (후보 도구·플러그인)"
+  if [ "$DRY_RUN" -eq 0 ]; then
+    local bin have
+    while IFS='|' read -r k v; do
+      [ -n "$k" ] || continue
+      bin="$(tool_bin "$k")"
+      have="$(PATH="$trial_path" tool_version "$bin")"
+      case "$have" in
+        "$v" | "$v".*) ok "$bin $have" ;;
+        *) err "$bin: ${have:-없음} (후보 $v)"; fails=$((fails + 1)) ;;
+      esac
+    done <<EOF
+$(tool_entries "$sb/mise/conf.d/termkit.toml")
+EOF
+  else
+    info "(dry-run: 후보 도구를 설치하지 않으므로 nvim 점검은 지금 nvim $(tool_version nvim) 으로 함)"
+  fi
+  local out tag name st rest other_err
+  out="$(TERMKIT_MODE=status in_sandbox nvim --headless -i NONE -c "luafile $REPO/lib/nvim-sync.lua" 2>&1)"
+  while read -r tag kind name st rest; do
+    [ "$tag" = "TERMKIT" ] || continue
+    case "$kind" in
+      plugin) err "플러그인 로드 오류: $name $st $rest"; fails=$((fails + 1)) ;;
+      health)
+        if [ "$st" = "0" ]; then ok "checkhealth lazy: ERROR 0"; else
+          err "checkhealth lazy: ERROR $st"
+          fails=$((fails + 1))
+        fi
+        ;;
+      health-line) printf '       %s\n' "$rest" ;;
+      error) err "nvim 점검 오류: $name $st $rest"; fails=$((fails + 1)) ;;
+    esac
+  done <<EOF
+$out
+EOF
+  other_err="$(printf '%s\n' "$out" | grep -v '^TERMKIT ' | grep -iE 'E[0-9]+:|error' | head -5)"
+  if [ -n "$other_err" ]; then
+    err "nvim 시작 중 오류 출력:"
+    printf '%s\n' "$other_err" | sed 's/^/       /'
+    fails=$((fails + 1))
+  fi
+  if ! grep -q '^TERMKIT health ' <<<"$out"; then
+    err "nvim 점검이 끝나지 않음:"
+    printf '%s\n' "$out" | tail -10 | sed 's/^/       /'
+    fails=$((fails + 1))
+  elif [ -z "$other_err" ]; then
+    ok "nvim 로드 완료 (Mason 패키지·파서는 임시 환경에 없어 점검하지 않음)"
+  fi
+
+  # 4. 결과
+  step "결과"
+  if [ "$n_tool" -eq 0 ] && [ "$n_plug" -eq 0 ]; then
+    ok "올릴 것 없음 (도구·플러그인 모두 최신)"
+    [ "$fails" -eq 0 ]
+    return
+  fi
+  info "바뀔 것: 도구 ${n_tool}개, 플러그인 ${n_plug}개"
+  if [ "$fails" -gt 0 ]; then
+    err "시험 실패 ${fails}건: mise.toml·nvim/lazy-lock.json 은 원래대로 둠"
+    return 1
+  fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    info "dry-run: 저장소 파일은 바꾸지 않음. 적용하려면 termkit upgrade"
+    return 0
+  fi
+  if ! { cp "$toml" "$sb/mise.toml.orig" && cp "$lock" "$sb/lazy-lock.json.orig"; }; then
+    err "원본 보관 실패 (파일은 그대로)"
+    return 1
+  fi
+  if ! { cp "$sb/mise/conf.d/termkit.toml" "$toml" && { [ ! -f "$new_lock" ] || cp "$new_lock" "$lock"; }; }; then
+    cp "$sb/mise.toml.orig" "$toml"
+    cp "$sb/lazy-lock.json.orig" "$lock"
+    err "파일을 쓰지 못해 원래대로 되돌림"
+    return 1
+  fi
+  ok "시험 통과: mise.toml·nvim/lazy-lock.json 갱신 (커밋하지 않음)"
+  git -C "$REPO" --no-pager diff --stat -- mise.toml nvim/lazy-lock.json
+  info "git diff 확인 후 커밋하세요:  git -C $REPO diff"
+  info "이 기기에 적용: termkit update --skip-pull  (새 mise.toml·lazy-lock.json 버전대로 도구·플러그인을 맞춤)"
+  info "되돌리기: git -C $REPO checkout -- mise.toml nvim/lazy-lock.json && termkit update --skip-pull"
+}
+
+# ---------------------------------------------------------------------------
 # 명령: doctor (읽기만)
 # ---------------------------------------------------------------------------
 D_FAIL=0
@@ -1342,6 +1585,7 @@ main() {
   case "$cmd" in
     install) cmd_install "$@" ;;
     update) cmd_update "$@" ;;
+    upgrade) cmd_upgrade "$@" ;;
     doctor) cmd_doctor "$@" ;;
     status) cmd_status "$@" ;;
     terminals) cmd_terminals "$@" ;;

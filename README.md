@@ -39,7 +39,6 @@ Targets: **WSL2 (Ubuntu)**, **Linux**, **macOS**. Everything goes into your home
 - [Neovim](#neovim)
 - [Keybindings](#keybindings)
 - [Claude Code config (optional)](#claude-code-config-optional)
-- [Legacy install paths](#legacy-install-paths)
 - [License](#license)
 
 ---
@@ -94,7 +93,8 @@ and finishes with `termkit doctor`.
 
 **3. Open a new shell** (or `exec $SHELL -l`) so the shell picks up mise and `~/.local/bin`. Then run `nvim`.
 
-**Windows (WSL).** Install WSL Ubuntu first, then run the one-liner inside WSL.
+**Windows (WSL).** There is no native Windows installer. Install WSL Ubuntu first
+(`wsl --install -d Ubuntu` in PowerShell, then reboot and open Ubuntu), then run the one-liner inside WSL.
 The terminal app and the Nerd Font live on the **Windows** side: install WezTerm or Alacritty and a
 Nerd Font on Windows yourself. termkit finds them and copies the matching config to the Windows side
 (see [Terminal configs](#terminal-configs)).
@@ -109,8 +109,7 @@ Nerd Font on Windows yourself. termkit finds them and copies the matching config
 | Something is broken or looks off | `termkit doctor` |
 | Edited nvim / zellij config | nothing to apply (links); commit and push |
 | Windows-side terminal config differs from the repo | `termkit terminals pull` or `termkit terminals push --force` |
-| Bump a tool version | edit `mise.toml`, commit, `termkit update` |
-| Bump plugins | `:Lazy update` in nvim, commit `nvim/lazy-lock.json` |
+| Bump tool and plugin versions | `termkit upgrade`, review `git diff`, commit (see [Upgrade a tool](#upgrade-a-tool)) |
 | See what is installed | `termkit status` |
 | Remove termkit | `termkit uninstall` |
 
@@ -205,11 +204,31 @@ git -C "$(head -1 ~/.config/termkit/home)" diff -- terminals/   # review
 
 ### Upgrade a tool
 
-Today: edit the version in [`mise.toml`](./mise.toml), commit, push, then run `termkit update` on each
-machine. `termkit doctor` flags any machine still on another version.
+On one machine, in the repo checkout you commit from:
 
-> A `termkit upgrade` command (check latest versions, test, update `mise.toml` / `lazy-lock.json`)
-> is planned in **#69**. It does not exist yet.
+```bash
+termkit upgrade --dry-run   # show what would change; touches no repo file
+termkit upgrade             # test the new versions, then rewrite mise.toml and nvim/lazy-lock.json
+git diff                    # review, then commit and push yourself (upgrade never commits)
+termkit update --skip-pull  # bring this machine to the new versions
+```
+
+`termkit upgrade`:
+
+1. Finds the latest version of each tool in `mise.toml` (`mise latest`; Node follows the LTS line).
+2. Runs `Lazy! update` in a **throwaway nvim environment** (temporary `XDG_CONFIG_HOME` / `XDG_DATA_HOME` /
+   `XDG_STATE_HOME` / `XDG_CACHE_HOME` under `$TMPDIR`). Your `~/.config/nvim`, `~/.local/share/nvim`
+   and your global mise config are not changed; existing plugin folders are only copied as a head start.
+3. Tests the candidates there: every tool reports the new version, nvim loads the updated plugins with
+   no errors, `checkhealth lazy` has no ERROR. New tool versions are installed next to the old ones in
+   mise's data folder (`mise prune` cleans up later).
+4. Only if everything passes, writes the new `mise.toml` and `nvim/lazy-lock.json`. On any failure the
+   two files stay as they were. It refuses to run if either file has uncommitted changes.
+
+Other machines pick the new versions up with `termkit update`. To undo, revert the commit (or
+`git checkout -- mise.toml nvim/lazy-lock.json` before committing) and run `termkit update`.
+You can still edit a version in [`mise.toml`](./mise.toml) by hand; `termkit doctor` flags any machine
+still on another version.
 
 To use C#, uncomment `dotnet = "10"` in `mise.toml` and run `termkit update`.
 
@@ -217,8 +236,8 @@ To use C#, uncomment `dotnet = "10"` in `mise.toml` and run `termkit update`.
 
 - Plugins are pinned by commit in [`nvim/lazy-lock.json`](./nvim/lazy-lock.json).
   `termkit update` runs `Lazy! restore`, so every machine gets exactly those commits.
-- To upgrade: in nvim run `:Lazy update`, check things work, then commit `nvim/lazy-lock.json`
-  (it is the repo file, through the link). Other machines: `termkit update`.
+- To upgrade: `termkit upgrade` (above). Running `:Lazy update` in nvim also works: it rewrites
+  `nvim/lazy-lock.json` through the link; commit it. Other machines: `termkit update`.
 - Mason packages and Treesitter parsers are listed by **name** in
   [`nvim/lua/config/ensure.lua`](./nvim/lua/config/ensure.lua). Add or remove a name, commit,
   `termkit update`. Their versions are not pinned.
@@ -254,6 +273,7 @@ From `bin/termkit` (`termkit help`).
 | Command | Options | What it does |
 |---|---|---|
 | `termkit update` | `--dry-run`, `--with-claude`, `--skip-pull` | Pull → tools → links → shell rc → (Claude) → terminals → plugins → Mason / parsers → summary of changes. |
+| `termkit upgrade` | `--dry-run` | Maintainer: find latest tools / plugins, test them in a temporary environment, then update `mise.toml` and `nvim/lazy-lock.json` (no commit). |
 | `termkit doctor` | (`--dry-run` accepted, same thing) | Read-only check. Exit 1 if any `[fail]`. |
 | `termkit status` | `--offline` | Install location, commit, ahead/behind, versions, terminals. |
 | `termkit terminals [list]` | | Detected terminals and config state. |
@@ -388,8 +408,7 @@ non-root user for trying the installer (see the comments in the file).
 ├── claude/                 optional Claude Code config (~/.claude)
 ├── docs/                   keymaps, database, troubleshooting, roadmap
 ├── test/docker/            install test image
-├── SETUP.json              machine-readable summary for AI assistants
-└── installer/, scripts/    legacy install paths (removed in P3, #69)
+└── SETUP.json              machine-readable summary for AI assistants
 ```
 
 ---
@@ -489,19 +508,6 @@ template. `skills/project-launcher/projects.json` is created from the `.example`
 Per-machine variables, only if you use the matching skill:
 `CLAUDE_OBSIDIAN_VAULT` (obsidian skill, session-start hook), `CLAUDE_PR_TEMPLATE_PATH` and
 `CLAUDE_PR_OUTPUT_DIR` (pr-draft skill).
-
----
-
-## Legacy install paths
-
-> **Deprecated. To be removed in P3 (#69).** Use [Quick start](#quick-start) instead.
-
-- `installer/`: native installers (`termkit-Setup.exe`, `.dmg`) built by `.github/workflows/release-installers.yml`,
-  and the old one-liner `installer/wsl/install.sh` (`--components`, `--ref`). See [`installer/README.md`](./installer/README.md).
-- `scripts/install.sh` (symlink nvim and WezTerm config; `--dry-run`, `--uninstall`) and
-  `scripts/install-claude.sh` (link `claude/` into `~/.claude`).
-
-These do not use `mise.toml`, do not write `~/.config/termkit/home`, and are not checked by `termkit doctor`.
 
 ---
 
