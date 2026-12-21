@@ -332,7 +332,7 @@ mise itself, when termkit installs it, is pinned by `MISE_PINNED_VERSION` in `bi
 | LSP servers, formatters, linters (Mason), Treesitter parsers | [`nvim/lua/config/ensure.lua`](./nvim/lua/config/ensure.lua) |
 
 `ensure.lua` today: LSP `lua_ls ts_ls pyright html cssls jsonls yamlls bashls dockerls marksman taplo`;
-tools `stylua prettier black isort eslint_d pylint roslyn netcoredbg`; parsers for lua, vim, vimdoc,
+tools `stylua prettier black isort eslint_d pylint roslyn netcoredbg` (netcoredbg is skipped on macOS: the Mason registry still points at an osx-amd64 build that 3.2.0 no longer ships); parsers for lua, vim, vimdoc,
 javascript, typescript, tsx, html, css, json, yaml, markdown, bash, python, go, rust, c_sharp, sql.
 
 ---

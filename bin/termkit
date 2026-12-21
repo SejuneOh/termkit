@@ -1129,7 +1129,7 @@ EOF
     done <<EOF
 $(sed -n 's/^ *"\([^"]*\)": *{.*"commit": *"\([0-9a-f]*\)".*/\1|\2/p' "$lock")
 EOF
-    if [ "$n_missing" -eq 0 ] && [ "$n_diff" -eq 0 ]; then d_ok "플러그인 $n_ok개 모두 lazy-lock 과 같음"; else d_fix "termkit update"; fi
+    if [ "$n_missing" -eq 0 ] && [ "$n_diff" -eq 0 ]; then d_ok "플러그인 ${n_ok}개 모두 lazy-lock 과 같음"; else d_fix "termkit update"; fi
   fi
 
   # nvim 을 띄워 Mason·파서·플러그인 오류를 읽는다. 기존 파일을 바꾸지 않도록
