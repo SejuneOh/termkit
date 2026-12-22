@@ -64,3 +64,10 @@ white   = "#d0d3d8"
 [colors.selection]
 text = "CellForeground"
 background = "#43454a"
+
+# Ctrl+Shift+Space: Alacritty 선택 모드 대신 zellij 의 Alt+e(EditScrollback)를 보내
+# 지금 보고 있는 pane 의 내용만 nvim 으로 연다
+[[keyboard.bindings]]
+key = "Space"
+mods = "Control|Shift"
+chars = "\u001be"
