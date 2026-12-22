@@ -78,6 +78,21 @@ Mode switches (from normal mode):
 Within a mode, `h/j/k/l` (and arrows) navigate; `Esc`/`Enter` exit to normal.
 See `config.kdl` for the complete per-mode bindings.
 
+## Copying from one pane
+
+Terminal selection (mouse drag or Alacritty vi mode) sees the whole window, so a
+selection runs across pane borders. To copy from one pane only:
+
+- `Alt e` (or `Ctrl+Shift+Space` in Alacritty) opens the focused pane's
+  scrollback in nvim (`EditScrollback`).
+- The editor is `bin/termkit-scrollback`, linked to `~/.local/bin` and set as
+  `scrollback_editor`. It loads `nvim/lua/config/scrollback.lua`, which hides
+  the tab line, status line, line numbers and indent guides, wraps long lines,
+  trims trailing spaces and blank lines, and starts at the last line.
+- Select with `v`/`V`/`Ctrl-v` and copy with `y` (system clipboard). `q` or
+  `Esc` closes it.
+- The scrollback is plain text, so colors are not kept.
+
 ## Plugins
 
 Uses Zellij's built-in plugins only (`tab-bar`, `status-bar`, `compact-bar`,
