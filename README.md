@@ -312,6 +312,7 @@ Exit codes: `0` ok, `1` something failed, `2` unknown command / option or repo n
 | `~/.local/share/mise` | Tools from `mise.toml` | `mise install` |
 | `~/.config/mise/conf.d/termkit.toml` | → `mise.toml` (makes the pinned versions global) | symlink |
 | `~/.local/bin/termkit` | → `bin/termkit` | symlink |
+| `~/.local/bin/termkit-scrollback` | → `bin/termkit-scrollback` (zellij `scrollback_editor`) | symlink |
 | `~/.config/nvim` | → `nvim/` | symlink |
 | `~/.config/zellij/config.kdl` | → `zellij/config.kdl` | symlink |
 | Terminal configs | See [Terminal configs](#terminal-configs) | symlink, or copy on WSL |

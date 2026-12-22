@@ -236,6 +236,7 @@ core_links() {
   echo "zellij|zellij/config.kdl|$CONFIG_HOME/zellij/config.kdl"
   echo "mise|mise.toml|$MISE_CONFIG_DIR_EFF/conf.d/termkit.toml"
   echo "termkit|bin/termkit|$BIN_DIR/termkit"
+  echo "termkit-scrollback|bin/termkit-scrollback|$BIN_DIR/termkit-scrollback"
 }
 
 claude_links() {

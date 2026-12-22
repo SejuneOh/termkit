@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# zellij scrollback_editor: 지금 pane 의 기록을 읽기 화면의 nvim 으로 연다
+exec nvim -c "lua require('config.scrollback')" "$@"

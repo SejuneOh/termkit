@@ -121,6 +121,11 @@ install it on Windows, and swap the three `family = "..."` lines under
 | `Ctrl+Shift+C`     | Copy                |
 | `Shift+Insert`     | Paste selection     |
 | `Ctrl` + `+/-/0`   | Font size +/-/reset |
+| `Ctrl+Shift+Space` | Send `Alt+e`: open the focused zellij pane's scrollback in nvim |
+
+`Ctrl+Shift+Space` replaces Alacritty's vi mode, which selects across zellij
+pane borders. Both the Windows and macOS configs bind it. See
+[Copying from one pane](../../zellij/README.md#copying-from-one-pane).
 
 `Ctrl+C` is intentionally left as SIGINT (interrupt the running process).
 Mouse-drag selection is auto-copied to the clipboard via
