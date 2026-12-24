@@ -95,9 +95,10 @@ and finishes with `termkit doctor`.
 
 **Windows (WSL).** There is no native Windows installer. Install WSL Ubuntu first
 (`wsl --install -d Ubuntu` in PowerShell, then reboot and open Ubuntu), then run the one-liner inside WSL.
-The terminal app and the Nerd Font live on the **Windows** side: install WezTerm or Alacritty and a
-Nerd Font on Windows yourself. termkit finds them and copies the matching config to the Windows side
-(see [Terminal configs](#terminal-configs)).
+The terminal app lives on the **Windows** side: install WezTerm or Alacritty on Windows yourself.
+termkit finds it and copies the matching config to the Windows side (see
+[Terminal configs](#terminal-configs)). For Alacritty it also installs the font the config uses,
+[OpenMono D2 Nerd](./terminals/fonts/openmono-d2-nerd/README.md). For WezTerm, install a Nerd Font yourself.
 
 ---
 
@@ -261,7 +262,7 @@ termkit uninstall
 `uninstall` removes only what termkit owns: links that point into the repo (core, Claude, linked
 terminal configs), the termkit block in your shell rc files, and `~/.config/termkit`.
 It keeps: backups (`*.backup-<timestamp>`, listed at the end), `~/.claude/settings.json`,
-WSL copies on the Windows side, mise and its tools, plugins (`~/.local/share/nvim`), and the repo.
+WSL copies on the Windows side (configs and font), mise and its tools, plugins (`~/.local/share/nvim`), and the repo.
 It prints the commands to remove those yourself (`mise implode`, `rm -rf ...`).
 
 ---
@@ -316,6 +317,7 @@ Exit codes: `0` ok, `1` something failed, `2` unknown command / option or repo n
 | `~/.config/nvim` | → `nvim/` | symlink |
 | `~/.config/zellij/config.kdl` | → `zellij/config.kdl` | symlink |
 | Terminal configs | See [Terminal configs](#terminal-configs) | symlink, or copy on WSL |
+| `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | OpenMono D2 Nerd (WSL with Alacritty on Windows) | copy, registered for the current Windows user |
 | `~/.local/share/nvim/lazy`, `.../mason`, `.../site/parser` | Plugins, Mason packages, parsers | nvim headless |
 | `~/.profile`, `~/.bashrc`, `~/.zshrc` | Block between `# >>> termkit >>>` and `# <<< termkit <<<` | appended |
 | `~/.claude/...` | Only with `--with-claude` (see below) | per-item symlinks |
@@ -372,6 +374,7 @@ javascript, typescript, tsx, html, css, json, yaml, markdown, bash, python, go, 
 | `unzip 없음` | Zip-packaged Mason tools cannot install | `sudo apt-get install -y unzip`, then `termkit update` |
 | `python3 venv 없음` | Mason Python tools cannot install | `sudo apt-get install -y python3-venv`, then `termkit update` |
 | `Nerd Font 를 찾지 못함` | No Nerd Font where the terminal runs | Install one from [nerd-fonts releases](https://github.com/ryanoasis/nerd-fonts/releases) on the machine running the terminal (Windows, for WSL) |
+| `OpenMono D2 Nerd ...` (warn) | The font used by the Alacritty config is missing, different or not registered on Windows | `termkit terminals push`, then restart Alacritty |
 | `Nerd Font 는 이 세션에서 확인하지 않음` (info) | Inside a container or SSH session: the font belongs to the terminal you connect from | Nothing to do here |
 | `Windows 사용자 폴더를 찾지 못해 ...` | WSL could not run `powershell.exe` / `cmd.exe` to find `%USERPROFILE%` | `TERMKIT_WIN_HOME=$(wslpath -u 'C:\Users\<name>') termkit doctor` (set it for `update`/`terminals` too) |
 | `<terminal>: 저장소와 다름` (warn) | WSL copy differs from the repo | `termkit terminals pull <name>` to keep it, or `termkit terminals push --force <name>` to replace it |
@@ -405,7 +408,8 @@ non-root user for trying the installer (see the comments in the file).
 ├── zellij/config.kdl       zellij config
 ├── terminals/              terminal configs only (apps are not installed)
 │   ├── wezterm/.wezterm.lua
-│   └── alacritty/{macos,windows}/alacritty.toml
+│   ├── alacritty/{macos,windows}/alacritty.toml
+│   └── fonts/openmono-d2-nerd/   font for Windows Alacritty, with its licenses
 ├── claude/                 optional Claude Code config (~/.claude)
 ├── docs/                   keymaps, database, troubleshooting, roadmap
 ├── test/docker/            install test image
@@ -514,4 +518,5 @@ Per-machine variables, only if you use the matching skill:
 
 ## License
 
-MIT
+MIT, except the font in [`terminals/fonts/openmono-d2-nerd`](./terminals/fonts/openmono-d2-nerd/README.md#license),
+which is under the SIL Open Font License 1.1.

@@ -99,13 +99,10 @@ terminal matches the Neovim colorscheme.
 
 ### Font
 
-`D2CodingLigature Nerd Font`, size 11. Same family as the WezTerm config
-recommends. Picked because it includes:
-
-- Korean glyphs (Hangul rendering)
-- Nerd Font icon glyphs (file/folder/Git icons used by `nvim-web-devicons`,
-  Powerlevel10k prompt segments, etc.)
-- Programming ligatures (`==>`, `!=`, `=>`, ...)
+`OpenMono D2 Nerd`, size 11: OpenMono Nerd for Latin letters and icons, D2Coding for Hangul in the same
+file, because Alacritty cannot set a fallback font. The font and its licenses are in
+[`../fonts/openmono-d2-nerd`](../fonts/openmono-d2-nerd/README.md). On WSL, `termkit install` and
+`termkit update` install it on Windows.
 
 If you prefer a different Nerd Font (JetBrainsMono Nerd Font, FiraCode Nerd
 Font, ...), download it from <https://www.nerdfonts.com/font-downloads>,
