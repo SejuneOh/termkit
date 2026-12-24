@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.7.0](https://github.com/SejuneOh/termkit/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* **terminals:** OpenMono D2 Nerd 글꼴과 라이선스를 넣고 WSL 에서 자동 설치 ([94520b7](https://github.com/SejuneOh/termkit/commit/94520b7059994edde5621f21d31b6ec868e8219e))
+* **terminals:** OpenMono D2 Nerd 글꼴과 라이선스를 넣고 WSL 에서 자동 설치 ([0cba9a6](https://github.com/SejuneOh/termkit/commit/0cba9a689c5913169ac16ebbaa88427e228b18a7))
+* **zellij:** pane 하나의 기록만 nvim 읽기 화면으로 열기 ([998cd7e](https://github.com/SejuneOh/termkit/commit/998cd7e08ef138612e596c6505e578ff1d04244e))
+* **zellij:** pane 하나의 기록만 nvim 읽기 화면으로 열기 ([1d63e1f](https://github.com/SejuneOh/termkit/commit/1d63e1f6c02781255b3eccc6bc249529cd745258))
+
+
+### Performance Improvements
+
+* **zellij:** pane 기록 읽기 화면을 플러그인 없이 열기 ([b54c576](https://github.com/SejuneOh/termkit/commit/b54c576cdb7e9a8956b6355baa390b7d834e1f99))
+* **zellij:** pane 기록 읽기 화면을 플러그인 없이 열기 ([d717581](https://github.com/SejuneOh/termkit/commit/d71758176264a2bd1cde1f576bf1bf78dae3c891))
+
 ## [0.6.0](https://github.com/SejuneOh/termkit/compare/v0.5.0...v0.6.0) (2026-12-21)
 
 
