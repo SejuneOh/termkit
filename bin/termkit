@@ -678,9 +678,130 @@ state_label() {
   esac
 }
 
+# ---------------------------------------------------------------------------
+# 글꼴 (저장소에 든 OpenMono D2 Nerd. 이 글꼴을 쓰는 터미널 설정을 Windows 로 복사할 때만 설치)
+# ---------------------------------------------------------------------------
+FONT_FAMILY="OpenMono D2 Nerd"
+FONT_REL="terminals/fonts/openmono-d2-nerd"
+FONT_REG_KEY='HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+
+# "파일|레지스트리 값 이름"
+font_files() {
+  cat <<'EOF'
+OpenMonoD2Nerd-Regular.ttf|OpenMono D2 Nerd Regular (TrueType)
+OpenMonoD2Nerd-Bold.ttf|OpenMono D2 Nerd Bold (TrueType)
+OpenMonoD2Nerd-Italic.ttf|OpenMono D2 Nerd Italic (TrueType)
+OpenMonoD2Nerd-BoldItalic.ttf|OpenMono D2 Nerd Bold Italic (TrueType)
+EOF
+}
+
+# Windows 실행 파일을 찾는다. $1 = 이름, $2 = C:\Windows\System32 아래 상대 경로
+win_exe() {
+  local c
+  command -v "$1" 2>/dev/null && return 0
+  c="$(win_to_wsl 'C:\')"
+  [ -x "${c%/}/Windows/System32/$2" ] && echo "${c%/}/Windows/System32/$2"
+}
+
+# 감지된 터미널 가운데 저장소 글꼴을 쓰는 설정을 Windows 로 복사하는 것이 있으면 참. $1 = 터미널 이름(없으면 전부)
+font_needed() {
+  local name rel dest how
+  while IFS='|' read -r name rel dest how; do
+    [ "$how" = "copy" ] || continue
+    [ -z "${1:-}" ] || [ "$1" = "$name" ] || continue
+    grep -qF "\"$FONT_FAMILY\"" "$REPO/$rel" && return 0
+  done <<EOF
+$(detected_terminals)
+EOF
+  return 1
+}
+
+font_dir() {
+  local wh
+  wh="$(win_home)" && echo "$wh/AppData/Local/Microsoft/Windows/Fonts"
+}
+
+# 설치 상태: ok | missing(파일 없음) | different(파일 내용 다름) | unregistered(파일은 있지만 Windows 에 등록 안 됨)
+font_state() {
+  local d sys reg names="" file regname all_sys=1
+  sys="$(win_to_wsl 'C:\Windows\Fonts')"
+  while IFS='|' read -r file regname; do
+    [ -n "$sys" ] && [ -f "$sys/$file" ] || all_sys=0
+  done <<EOF
+$(font_files)
+EOF
+  [ "$all_sys" -eq 1 ] && { echo ok; return; }
+
+  d="$(font_dir)" || { echo missing; return; }
+  while IFS='|' read -r file regname; do
+    [ -f "$d/$file" ] || { echo missing; return; }
+    cmp -s "$REPO/$FONT_REL/$file" "$d/$file" || { echo different; return; }
+  done <<EOF
+$(font_files)
+EOF
+  reg="$(win_exe reg.exe reg.exe)" && names="$("$reg" query "$FONT_REG_KEY" 2>/dev/null </dev/null)"
+  while IFS='|' read -r file regname; do
+    grep -qF " $regname " <<<"$names" || { echo unregistered; return; }
+  done <<EOF
+$(font_files)
+EOF
+  echo ok
+}
+
+# 복사한 글꼴을 Windows 사용자 글꼴로 등록하고, 다시 로그인하지 않아도 보이게 한다. $1 = 글꼴 폴더(WSL 경로)
+font_register() {
+  local ps list
+  ps="$(win_exe powershell.exe WindowsPowerShell/v1.0/powershell.exe)" || return 1
+  list="$(font_files | tr '\n' ';')"
+  # shellcheck disable=SC2016
+  TK_FONT_DIR="$1" TK_FONT_LIST="$list" WSLENV="${WSLENV:+$WSLENV:}TK_FONT_DIR/wp:TK_FONT_LIST/w" \
+    "$ps" -NoProfile -NonInteractive -Command '
+      $ErrorActionPreference = "Stop"
+      try {
+        $key = "HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts"
+        if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+        $api = Add-Type -Namespace Termkit -Name Font -PassThru -MemberDefinition @"
+[DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResourceW(string path);
+[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeoutW(IntPtr w, uint m, IntPtr a, IntPtr b, uint f, uint t, out IntPtr r);
+"@
+        foreach ($row in $env:TK_FONT_LIST.Split(";")) {
+          if (-not $row) { continue }
+          $file, $name = $row.Split("|")
+          $path = Join-Path $env:TK_FONT_DIR $file
+          New-ItemProperty -Path $key -Name $name -Value $path -PropertyType String -Force | Out-Null
+          if ($api::AddFontResourceW($path) -eq 0) { exit 1 }
+        }
+        $r = [IntPtr]::Zero
+        $api::SendMessageTimeoutW([IntPtr]0xffff, 0x1D, [IntPtr]::Zero, [IntPtr]::Zero, 2, 1000, [ref]$r) | Out-Null
+      } catch { exit 1 }' >/dev/null 2>&1 </dev/null
+}
+
+font_push() {
+  local d file regname
+  case "$(font_state)" in ok) ok "글꼴: $FONT_FAMILY 최신"; return 0 ;; esac
+  d="$(font_dir)" || { warn "글꼴: Windows 사용자 폴더를 찾지 못해 건너뜀"; return 0; }
+  run mkdir -p "$d"
+  while IFS='|' read -r file regname; do
+    cmp -s "$REPO/$FONT_REL/$file" "$d/$file" && continue
+    if ! run cp "$REPO/$FONT_REL/$file" "$d/$file"; then
+      warn "글꼴: $file 복사 실패 (터미널이 쓰는 중일 수 있음). $FONT_REL 의 ttf 를 Windows 에서 직접 설치하세요"
+      return 0
+    fi
+  done <<EOF
+$(font_files)
+EOF
+  if [ "$DRY_RUN" -eq 1 ]; then plan "Windows 사용자 글꼴로 등록: $FONT_FAMILY"; return 0; fi
+  if font_register "$d"; then
+    ok "글꼴: $FONT_FAMILY 설치 → $d (터미널을 다시 열면 적용)"
+  else
+    warn "글꼴: 복사했지만 Windows 등록 실패. $FONT_REL 의 ttf 를 Windows 에서 직접 설치하세요"
+  fi
+}
+
 # 터미널 설정 적용. $1 = 1 이면 다른 내용도 덮어씀(백업 후), $2 = 대상 이름(없으면 전부)
 terminals_push() {
   local force="$1" only="${2:-}" name rel dest how state found=0
+  if font_needed "$only"; then font_push; fi
   while IFS='|' read -r name rel dest how; do
     [ -n "$name" ] || continue
     [ -z "$only" ] || [ "$only" = "$name" ] || continue
@@ -1358,6 +1479,14 @@ EOF
   fi
 
   step "글꼴·시스템 도구"
+  if font_needed; then
+    case "$(font_state)" in
+      ok) d_ok "$FONT_FAMILY 설치됨 (Windows)" ;;
+      missing) d_warn "$FONT_FAMILY 가 Windows 에 없음 (터미널 설정이 쓰는 글꼴)"; d_fix "termkit terminals push" ;;
+      different) d_warn "$FONT_FAMILY 가 저장소와 다른 버전"; d_fix "termkit terminals push" ;;
+      unregistered) d_warn "$FONT_FAMILY 파일은 있지만 Windows 에 등록되지 않음"; d_fix "termkit terminals push" ;;
+    esac
+  fi
   local fdir
   if fdir="$(find_nerd_font)"; then d_ok "Nerd Font 있음 ($fdir)"
   elif is_remote_session; then
@@ -1594,7 +1723,7 @@ EOF
   else
     info "백업 없음"
   fi
-  info "WSL 의 Windows 쪽 터미널 설정은 복사본이라 그대로 둠"
+  info "WSL 의 Windows 쪽 터미널 설정·글꼴은 복사본이라 그대로 둠"
   info "도구·플러그인: mise implode (mise 와 도구 전부), rm -rf $NVIM_DATA (플러그인·Mason)"
   info "저장소: rm -rf $REPO (로컬 변경이 없는지 먼저 확인)"
 }
