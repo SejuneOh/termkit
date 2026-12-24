@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 # zellij scrollback_editor: 지금 pane 의 기록을 읽기 화면의 nvim 으로 연다
-exec nvim -c "lua require('config.scrollback')" "$@"
+# --clean: 플러그인과 init.lua 를 읽지 않아 빨리 열린다. 필요한 설정은 scrollback.lua 가 직접 부른다
+exec nvim --clean -n -c "lua dofile(vim.fn.stdpath('config') .. '/lua/config/scrollback.lua')" "$@"
