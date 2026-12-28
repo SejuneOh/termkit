@@ -495,7 +495,8 @@ WezTerm on Windows starts in WSL (`default_domain = "WSL:Ubuntu"`).
 
 With `--with-claude` (install or update), termkit links items from [`claude/`](./claude) into `~/.claude`
 one by one: `CLAUDE.md`, `statusline-command.sh`, `usage-fetch.py`, `agents/`, `hooks/`, and each
-`skills/<name>/`. Existing items are moved to `*.backup-<timestamp>`.
+`skills/<name>/`. Existing items are moved to `*.backup-<timestamp>`, except links into
+`~/.local/share/skill-hub/store/` (managed by skill-hub), which are left as they are.
 
 `~/.claude/settings.json` is **generated** from `claude/settings.json` (`__HOME__` replaced by your home)
 only when it does not exist. It is never overwritten; `termkit doctor` warns when it differs from the

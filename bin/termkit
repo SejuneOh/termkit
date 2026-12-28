@@ -251,6 +251,13 @@ claude_links() {
   done
 }
 
+# skill-hub(스킬 관리 도구)가 만든 링크인지. 그쪽이 버전을 관리하므로 termkit 은 바꾸지 않는다
+is_skill_hub_link() {
+  [ -L "$1" ] || return 1
+  case "$(readlink "$1")" in "$HOME/.local/share/skill-hub/store/"*) return 0 ;; esac
+  return 1
+}
+
 # 링크 상태: ok | missing | broken | other(다른 곳을 가리킴) | copy-same | copy-diff
 link_state() {
   local src="$1" dest="$2"
@@ -273,6 +280,12 @@ link_state() {
 # 저장소 경로 src 를 dest 에 링크. 같은 곳이면 건너뛰고, 다른 것이 있으면 백업 후 링크
 ensure_link() {
   local src="$1" dest="$2" state
+  if is_skill_hub_link "$dest"; then
+    if [ -e "$dest" ]; then ok "그대로: $dest (skill-hub 가 관리)"; else
+      warn "그대로: $dest (skill-hub 가 관리, 깨진 링크. skill-hub 에서 sync --apply)"
+    fi
+    return 0
+  fi
   state="$(link_state "$src" "$dest")"
   case "$state" in
     ok)
@@ -1426,6 +1439,13 @@ EOF
     local bad=0
     while IFS='|' read -r name rel dest; do
       [ -n "$name" ] || continue
+      if is_skill_hub_link "$dest"; then
+        if [ -e "$dest" ]; then d_ok "$name: skill-hub 가 관리 ($dest)"; else
+          d_warn "$name: $dest - skill-hub 의 깨진 링크"
+          d_fix "skill-hub 저장소에서 bin/skill-hub sync --apply"
+        fi
+        continue
+      fi
       state="$(link_state "$REPO/$rel" "$dest")"
       [ "$state" = "ok" ] || { d_fail "$name: $dest - $(state_label "$state")"; bad=1; }
     done <<EOF
