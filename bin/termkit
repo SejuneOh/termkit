@@ -245,7 +245,7 @@ claude_links() {
     [ -e "$REPO/claude/$f" ] && echo "claude:$f|claude/$f|$HOME/.claude/$f"
   done
   for f in "$REPO"/claude/skills/*/; do
-    [ -d "$f" ] || continue
+    [ -f "$f/SKILL.md" ] || continue
     f="$(basename "$f")"
     echo "claude:skills/$f|claude/skills/$f|$HOME/.claude/skills/$f"
   done
@@ -323,11 +323,6 @@ EOF
     else
       sed "s#__HOME__#$HOME#g" "$src" >"$dest" && ok "생성: $dest (__HOME__ → $HOME)"
     fi
-  fi
-  local ex="$REPO/claude/skills/project-launcher/projects.json.example"
-  local real="$REPO/claude/skills/project-launcher/projects.json"
-  if [ -f "$ex" ] && [ ! -e "$real" ]; then
-    run cp "$ex" "$real" && info "project-launcher 목록 생성: $real (gitignore 됨, 직접 고쳐 쓰세요)"
   fi
 }
 
