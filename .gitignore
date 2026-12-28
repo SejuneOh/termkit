@@ -8,8 +8,8 @@
 # Only source/config files should be tracked.
 nvim/lazy-lock.json.bak
 
-# Claude project-launcher: keep the example, gitignore the real registry
-# (real registry contains user-specific project paths)
+# Removed project-launcher skill: older installs still have this file,
+# and it contains user-specific project paths
 claude/skills/project-launcher/projects.json
 
 # Claude Code per-machine state (local settings, temp worktrees)
