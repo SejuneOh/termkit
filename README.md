@@ -499,7 +499,7 @@ one by one: `CLAUDE.md`, `statusline-command.sh`, `usage-fetch.py`, `agents/`, `
 
 `~/.claude/settings.json` is **generated** from `claude/settings.json` (`__HOME__` replaced by your home)
 only when it does not exist. It is never overwritten; `termkit doctor` warns when it differs from the
-template. `skills/project-launcher/projects.json` is created from the `.example` file on first install.
+template.
 
 | Path | Role |
 |---|---|
@@ -508,7 +508,7 @@ template. `skills/project-launcher/projects.json` is created from the `.example`
 | `statusline-command.sh`, `usage-fetch.py` | Two-line statusline with usage |
 | `agents/dotnet-api-developer.md` | Subagent for ASP.NET Core API work |
 | `hooks/session-start.sh`, `hooks/notify-windows.sh` (WSL only), `hooks/readable-inject.sh` (needs `jq`) | Hooks |
-| `skills/{obsidian,pr-draft,project-launcher,readable}/` | Skills |
+| `skills/{obsidian,pr-draft,readable}/` | Skills |
 
 Per-machine variables, only if you use the matching skill:
 `CLAUDE_OBSIDIAN_VAULT` (obsidian skill, session-start hook), `CLAUDE_PR_TEMPLATE_PATH` and
