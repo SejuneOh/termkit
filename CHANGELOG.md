@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1](https://github.com/SejuneOh/termkit/compare/v0.7.0...v0.7.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **claude:** skill-hub 가 관리하는 스킬 링크는 바꾸지 않음 ([7310642](https://github.com/SejuneOh/termkit/commit/7310642dc77ca04088cf5a7f7380ab23b2e308fe))
+* **claude:** skill-hub 가 관리하는 스킬 링크는 바꾸지 않음 ([38c0ce5](https://github.com/SejuneOh/termkit/commit/38c0ce5ea166dc4eb3701072c31a0795e0837b86))
+
 ## [0.7.0](https://github.com/SejuneOh/termkit/compare/v0.6.0...v0.7.0) (2026-12-28)
 
 
