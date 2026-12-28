@@ -4,6 +4,7 @@
 #
 #   bash test/ci/run.sh
 #
+# 0. claude 링크 test/ci/claude-links.sh (임시 HOME 에서 ~/.claude 연결 규칙만 확인)
 # 1. install.sh   이 checkout 에서 실행 (원격 main 을 받지 않으므로 PR 의 변경이 그대로 시험된다)
 # 2. doctor       termkit doctor 종료 코드 0 (경고는 통과, [fail] 만 실패)
 # 3. Lazy restore nvim --headless "+Lazy! restore" +qa 가 오류 없이 끝나고 lazy-lock.json 이 바뀌지 않을 것
@@ -34,7 +35,12 @@ fail_note() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::error::$*"; else ech
 # 오류로 보는 줄: E123: (Vim 오류), Error (Lua 오류 "Error executing ..." 등), LSP 서버가 죽음
 ERR_RE='(^|[^A-Za-z0-9])E[0-9]+:|Error|quit with exit code'
 
-R_INSTALL=0 R_DOCTOR=0 R_RESTORE=0 R_NVIM=0
+R_LINKS=0 R_INSTALL=0 R_DOCTOR=0 R_RESTORE=0 R_NVIM=0
+
+group "0. claude 링크"
+bash "$REPO/test/ci/claude-links.sh" || R_LINKS=$?
+endgroup
+[ "$R_LINKS" -eq 0 ] || fail_note "claude 링크 시험 실패"
 
 group "1. install.sh ($REPO)"
 bash "$REPO/install.sh" || R_INSTALL=$?
@@ -106,5 +112,5 @@ fi
 endgroup
 
 echo
-echo "결과: install=$R_INSTALL doctor=$R_DOCTOR restore=$R_RESTORE nvim=$R_NVIM"
-[ "$R_INSTALL" -eq 0 ] && [ "$R_DOCTOR" -eq 0 ] && [ "$R_RESTORE" -eq 0 ] && [ "$R_NVIM" -eq 0 ]
+echo "결과: links=$R_LINKS install=$R_INSTALL doctor=$R_DOCTOR restore=$R_RESTORE nvim=$R_NVIM"
+[ "$R_LINKS" -eq 0 ] && [ "$R_INSTALL" -eq 0 ] && [ "$R_DOCTOR" -eq 0 ] && [ "$R_RESTORE" -eq 0 ] && [ "$R_NVIM" -eq 0 ]
